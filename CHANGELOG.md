@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the admin page has a Copy UUID button for the selected room, as the live updates made the id hard to select; copying (also of invite links) now works over plain HTTP too.
+
 ## 0.5.0 (2026-11-27)
 
 - Server: every acoustic value of an `acoustic` room (reflections, reverb, room size and materials, distance curve)

@@ -312,6 +312,40 @@ async function kick(id) {
   } catch (e) { alert(e.message); }
 }
 
+// The Clipboard API needs a secure context (HTTPS or localhost); over plain HTTP on the LAN fall back to a
+// hidden text area and execCommand("copy").
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall through */ }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  area.remove();
+  return ok;
+}
+
+// Briefly shows the outcome on the button itself, then puts its label back.
+function flash(button, text) {
+  clearTimeout(button._flash);
+  button._label ??= button.textContent;
+  button.textContent = text;
+  button._flash = setTimeout(() => { button.textContent = button._label; }, 1500);
+}
+
+async function copyRoomId() {
+  if (!state.selected) return;
+  const ok = await copyText(state.selected);
+  flash($("copyId"), ok ? "Copied" : "Copy failed");
+  if (!ok) prompt("Room UUID", state.selected);
+}
+
 async function invite() {
   try {
     // Spatial rooms: the guest stands at the centre facing east (and can turn in the client); otherwise unplaced.
@@ -324,7 +358,7 @@ async function invite() {
       `&room=${encodeURIComponent(state.details?.name ?? "")}`;
     $("inviteLink").hidden = false;
     $("inviteLink").textContent = url;
-    await navigator.clipboard?.writeText(url).catch(() => {});
+    await copyText(url);
   } catch (e) { alert(e.message); }
 }
 
@@ -529,6 +563,7 @@ $("loginForm").onsubmit = signIn;
 $("logout").onclick = signOut;
 $("createForm").onsubmit = createRoom;
 $("closeRoom").onclick = closeRoom;
+$("copyId").onclick = copyRoomId;
 $("invite").onclick = invite;
 $("sessions").onclick = showSessions;
 $("olderEvents").onclick = olderEvents;
