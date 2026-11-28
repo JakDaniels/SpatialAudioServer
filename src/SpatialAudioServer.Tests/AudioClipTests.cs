@@ -44,9 +44,20 @@ public sealed class AudioClipTests() : MediaTestBase(SpatialAudioServer.Media.En
     }
 
     [Fact]
+    public void Chattering_voices_are_each_just_their_line_with_random_pauses()
+    {
+        var voices = AudioClip.Speech(["Bot 0.", "Hello, I am, Bot 1 at position 1 2 8."], SpeechMode.Chatter);
+
+        Assert.Equal(2, voices.Count);
+        Assert.All(voices, v => Assert.Equal(AudioClip.ChatterPause, v.MaxPause));
+        Assert.True(voices[1].Pcm.Length > voices[0].Pcm.Length, "no shared cycle: each clip is as long as its line");
+        Assert.Null(AudioClip.Speech(["Bot 0."])[0].MaxPause); // in turn: a fixed, seamless cycle
+    }
+
+    [Fact]
     public void Flite_voices_together_all_start_speaking_at_once()
     {
-        var voices = AudioClip.Speech(["Bot 0.", "Bot 1.", "Bot 2."], together: true);
+        var voices = AudioClip.Speech(["Bot 0.", "Bot 1.", "Bot 2."], SpeechMode.Together);
 
         Assert.All(voices, v =>
         {

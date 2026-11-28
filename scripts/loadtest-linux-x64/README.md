@@ -80,7 +80,8 @@ There is no pass/fail, just a "receiving audio" line every 10 s.
 
 ```bash
 R=1806b6ef-...                              # room ID: shown under the room name once you join in the browser client
-./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio voices            # speaking, taking turns
+./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio voices            # speaking, chattering
+./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio voices --in-turn  # taking turns
 ./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio voices-together   # all at once
 ./SpatialAudioServer.LoadTest --server $S --room $R --participants 3 --audio speech.wav
 ./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio a.ogg,b.wav --talkers 2 --volume 0.5
@@ -90,8 +91,9 @@ R=1806b6ef-...                              # room ID: shown under the room name
   and looped. Several files are handed out round-robin. Clients that share a file start at different points in it,
   so they don't speak in unison.
 - `--audio voices` makes the bots speak in natural voices. Each bot says hello, and with `--spatial` where it
-  stands, in whole metres and digit by digit: "Hello, I am, Bot 2 at position 1 2 8. 6 4. 2 2." They take turns, like a conversation;
-  `voices-together` has them all speak at once. The speech is pre-rendered clips in `voices/` next to the load tool
+  stands, in whole metres and digit by digit: "Hello, I am, Bot 2 at position 1 2 8. 6 4. 2 2." They chatter, like
+  a room of people: each repeats its line on its own, with a random pause of 0.4 to 10 s after it. `--in-turn` has
+  them take turns instead, like a conversation; `voices-together` has them all speak at once. The speech is pre-rendered clips in `voices/` next to the load tool
   (8 voices, rotating, up to 32 bots; numbers are joined from digit clips), so nothing needs installing and it works on Linux and Windows. Credits and
   licences are in `voices/CREDITS.md`. Re-render with `scripts/render-voices.py` (needs Piper) only to change them.
 - `--audio flite` (and `flite-together`) says the same words with libflite instead: robotic, Linux only (it comes

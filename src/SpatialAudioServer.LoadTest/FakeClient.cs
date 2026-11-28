@@ -405,6 +405,13 @@ public sealed class FakeClient : IDisposable
         var chunk = new byte[chunkBytes];
         var pcm = clip.Pcm;
         var position = (offset & ~1) % pcm.Length;
+        // A chattering clip: said once, then a random pause (starting with one), and again.
+        var random = new Random();
+        int Pause() => clip.MaxPause is { } max
+            ? (int)(AudioClip.Rate * (AudioClip.MinChatterPause.TotalSeconds
+                + random.NextDouble() * (max - AudioClip.MinChatterPause).TotalSeconds)) * 2
+            : 0;
+        var silence = clip.MaxPause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.TotalSeconds) * 2 : 0;
         long ms = 0;
         try
         {
@@ -412,10 +419,22 @@ public sealed class FakeClient : IDisposable
             {
                 for (var filled = 0; filled < chunkBytes;)
                 {
+                    if (silence > 0)
+                    {
+                        var quiet = Math.Min(chunkBytes - filled, silence);
+                        chunk.AsSpan(filled, quiet).Clear();
+                        filled += quiet;
+                        silence -= quiet;
+                        continue;
+                    }
                     var n = Math.Min(chunkBytes - filled, pcm.Length - position);
                     pcm.AsSpan(position, n).CopyTo(chunk.AsSpan(filled));
                     filled += n;
                     position = (position + n) % pcm.Length;
+                    if (position == 0)
+                    {
+                        silence = Pause();
+                    }
                 }
                 var buffer = Gst.Buffer.NewMemdup(chunk);
                 buffer.SetPts(ClockTime.FromMilliseconds(ms));

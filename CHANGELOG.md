@@ -4,6 +4,7 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Load tool: speaking bots now chatter by default, each repeating its line with a random pause of up to 10 s, like a room of people talking; `--in-turn` keeps the old turn-taking.
 - Server: the admin page has a Metadata button that shows the selected room's metadata in a popup, to read and copy it without the live updates getting in the way.
 - Load tool: `--random [SIZE]` places room-mode bots at random, facing any way, anywhere in the region or in a SIZE m square round `--around` (else the middle of the region); `--seed N` repeats a layout.
 - Load tool: speaking bots now say "Hello, I am, Bot 3 at position 1 2 8. 6 4. 2 2." (region-local whole metres, digit by digit; `--region-size` for rooms that do not say their region) instead of their direction and distance.
