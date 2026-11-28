@@ -129,17 +129,14 @@ internal static class MediaBlocks
     public static string ShortId(Guid id) => id.ToString("N")[..8];
 
     /// <summary>Calls <paramref name="onRms"/> on the streaming thread with each F32 buffer's RMS (0–1) leaving <paramref name="pad"/>.</summary>
-    public static void AddLevelProbe(Pad? pad, Action<float> onRms) =>
-        pad?.AddProbe(PadProbeType.Buffer, (_, info) =>
+    public static void AddLevelProbe(Pad? pad, Action<float> onRms)
+    {
+        // Raw, not through the binding: a probe on every buffer must not look wrappers up (NativeProbes, #33).
+        if (pad is not null)
         {
-            using var buffer = info.GetBuffer();
-            if (buffer is not null)
-            {
-                using var map = buffer.Map(MapFlags.Read);
-                onRms(Rms(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(map.Span)));
-            }
-            return PadProbeReturn.Ok;
-        });
+            NativeProbes.AddDataProbe(pad, data => onRms(Rms(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(data))));
+        }
+    }
 
     private static float Rms(ReadOnlySpan<float> samples)
     {

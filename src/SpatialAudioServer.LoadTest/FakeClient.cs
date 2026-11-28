@@ -158,10 +158,31 @@ public sealed class FakeClient : IDisposable
         {
             return;
         }
+        // webrtcbin's own elements: every wrapper is disposed here, not left to the garbage collector (#33).
         using var iterator = bin.IterateRecurse();
-        foreach (var sink in iterator.Items<Element>().Where(e => e.GetFactory()?.Name == "nicesink"))
+        var inner = iterator.Items<Element>().ToList();
+        try
         {
-            sink.GetStaticPad("sink")?.AddProbe(PadProbeType.Buffer | PadProbeType.BufferList, (_, _) => PadProbeReturn.Drop);
+            static string? FactoryName(Element element)
+            {
+                using var factory = element.GetFactory();
+                return factory?.Name;
+            }
+            foreach (var sink in inner.Where(e => FactoryName(e) == "nicesink"))
+            {
+                using var sinkPad = sink.GetStaticPad("sink");
+                if (sinkPad is not null)
+                {
+                    NativeProbes.AddDropProbe(sinkPad, PadProbeType.Buffer | PadProbeType.BufferList);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var element in inner)
+            {
+                element.Dispose();
+            }
         }
     }
 
@@ -462,16 +483,11 @@ public sealed class FakeClient : IDisposable
             "queue ! rtpopusdepay ! opusdec ! audioconvert ! audio/x-raw,format=S16LE,rate=48000,channels=2 ! fakesink name=out sync=false",
             ghostUnlinkedPads: true);
         _pipeline.Add(receive);
-        receive.GetByName("out")!.GetStaticPad("sink")!.AddProbe(PadProbeType.Buffer, (_, info) =>
+        // Raw, not through the binding: a probe on every buffer must not look wrappers up (NativeProbes, #33).
+        NativeProbes.AddDataProbe(receive.GetByName("out")!.GetStaticPad("sink")!, data =>
         {
-            using var buffer = info.GetBuffer();
-            if (buffer is not null)
-            {
-                using var map = buffer.Map(MapFlags.Read);
-                Meter.Add(MemoryMarshal.Cast<byte, short>(map.Span), channels: 2);
-                Volatile.Write(ref _lastAudio, Environment.TickCount64);
-            }
-            return PadProbeReturn.Ok;
+            Meter.Add(MemoryMarshal.Cast<byte, short>(data), channels: 2);
+            Volatile.Write(ref _lastAudio, Environment.TickCount64);
         });
         receive.SyncStateWithParent();
         pad.Link(receive.GetStaticPad("sink")!);
