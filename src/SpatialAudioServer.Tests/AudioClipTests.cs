@@ -56,16 +56,16 @@ public sealed class AudioClipTests() : MediaTestBase(SpatialAudioServer.Media.En
     }
 
     [Fact]
-    public void The_committed_voices_say_each_bots_name_place_and_distance()
+    public void The_committed_voices_say_each_bots_greeting_and_position()
     {
         var voices = BotVoices.Load(); // found in the repository (scripts/loadtest-linux-x64/voices)
 
         Assert.True(voices.Voices.Count >= 2, "several voices");
-        Assert.True(voices.Names >= 32, "a name for every bot a room can hold");
-        var nameOnly = voices.Line(11, place: null);
-        var placed = voices.Line(11, BotLayout.Place(11, 16, radius: 5)); // "Bot, 12. … 15 metres."
-        Assert.True(nameOnly.Length > AudioClip.Rate / 4, "the name is spoken");
-        Assert.True(placed.Length > nameOnly.Length + AudioClip.Rate, "direction and distance follow the name");
+        Assert.True(voices.Names >= 32, "a greeting for every bot a room can hold");
+        var nameOnly = voices.Line(11, at: null); // "Hello, I am Bot 12."
+        var placed = voices.Line(11, (128, 4096, -7)); // "… at position one two eight. four zero nine six. minus seven."
+        Assert.True(nameOnly.Length > AudioClip.Rate / 2, "the greeting is spoken");
+        Assert.True(placed.Length > nameOnly.Length + 2 * AudioClip.Rate, "the position follows the greeting");
         Assert.NotEqual(voices.Line(0, null).Length, voices.Line(1, null).Length); // different voices take turns
     }
 

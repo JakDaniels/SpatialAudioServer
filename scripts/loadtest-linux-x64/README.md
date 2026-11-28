@@ -89,10 +89,10 @@ R=1806b6ef-...                              # room ID: shown under the room name
 - `--audio` takes any file GStreamer can decode (WAV, OGG/Opus/Vorbis, FLAC, MP3). It is decoded once at start-up
   and looped. Several files are handed out round-robin. Clients that share a file start at different points in it,
   so they don't speak in unison.
-- `--audio voices` makes the bots speak in natural voices. Each bot says its name, and with `--spatial` where it
-  stands: "Bot, 2. North-east, in front, to your left. 5 metres." They take turns, like a conversation;
+- `--audio voices` makes the bots speak in natural voices. Each bot says hello, and with `--spatial` where it
+  stands, in whole metres and digit by digit: "Hello, I am, Bot 2 at position 1 2 8. 6 4. 2 2." They take turns, like a conversation;
   `voices-together` has them all speak at once. The speech is pre-rendered clips in `voices/` next to the load tool
-  (8 voices, rotating, up to 32 bots), so nothing needs installing and it works on Linux and Windows. Credits and
+  (8 voices, rotating, up to 32 bots; numbers are joined from digit clips), so nothing needs installing and it works on Linux and Windows. Credits and
   licences are in `voices/CREDITS.md`. Re-render with `scripts/render-voices.py` (needs Piper) only to change them.
 - `--audio flite` (and `flite-together`) says the same words with libflite instead: robotic, Linux only (it comes
   with `gstreamer1.0-plugins-bad`), but needs no voice files.
@@ -102,8 +102,12 @@ R=1806b6ef-...                              # room ID: shown under the room name
 - Without `--audio`, each client sends a tone (300 Hz, 350 Hz, …).
 - `--talkers K` keeps all but the first K silent: they are in the room, but don't speak.
 - `--volume` scales what they send. The default is 1.0 for files and 0.1 for tones.
-- `--name` sets the display-name prefix. The default is `Bot`, which gives `Bot 1`, `Bot 2`, …. The bots say these
-  names too.
+- `--name` sets the display-name prefix. The default is `Bot`, which gives `Bot 1`, `Bot 2`, …. flite says
+  these names too; the pre-rendered voices always say "Bot".
+- The spoken position is region-local. In an OpenSim region's room the module records the region's corner and size
+  (var-regions too), and the bots say their position in that region (a bot over the border says, say, -3). Other
+  rooms have no region: positions of 0 or more are wrapped by `--region-size M` (default 256), and negative ones
+  are said as they are.
 - `--engine` can't be combined with `--room`: the room already has its engine.
 
 **Hearing spatial audio.**
@@ -115,14 +119,23 @@ R=1806b6ef-...                              # room ID: shown under the room name
    ./SpatialAudioServer.LoadTest --server $S --room $R --participants 4 --audio voices --spatial
    ```
 
-   Bots stand on the 8 compass points of rings round you, and each says where it is. With 4 bots: `Bot 1` in front
+   Bots stand on the 8 compass points of rings round you, and each says its position. With 4 bots: `Bot 1` in front
    of you, `Bot 2` on your left, `Bot 3` behind, `Bot 4` on your right. Bots 1–8 fill the first ring, 5 m away
    (`--radius M` changes it), bots 9–16 a second ring 10 m further out (15 m), then 25 m and 35 m. A ring with fewer
    than 8 bots spreads them evenly. Within 10 m everyone is at full volume; farther out the level falls, so the outer
    rings test distance as well as direction.
-3. Turn with the **Facing** slider and the voices move round you. The compass direction each bot says stays true;
-   "on your left" assumes you face east. Stereo can't tell front from back, so bots in front and behind both sound
-   centred.
+3. Turn with the **Facing** slider and the voices move round you. Stereo can't tell front from back, so bots in
+   front and behind both sound centred.
+
+**Scattering bots.** `--random` (implies `--spatial`) puts the bots anywhere in the room's region instead of on
+rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs settle onto the
+ground themselves. `--random SIZE` keeps them in a SIZE m square round the centre (`--around`, else the middle of the region),
+clipped to the region. Bots stay
+1 m inside the region's edges. Each run prints its seed; `--seed N` repeats a layout.
+
+```bash
+./SpatialAudioServer.LoadTest --server $S --room $R --participants 16 --audio voices --around "Test One" --random 60 --npc
+```
 
 Invite-link guests in spatial rooms are placed at the centre too, and can turn.
 

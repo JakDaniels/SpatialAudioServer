@@ -323,7 +323,8 @@ async function copyText(text) {
   area.setAttribute("readonly", "");
   area.style.position = "fixed";
   area.style.opacity = "0";
-  document.body.appendChild(area);
+  // Inside an open modal dialog, since the rest of the page is inert then.
+  (document.querySelector("dialog[open]") ?? document.body).appendChild(area);
   area.select();
   let ok = false;
   try { ok = document.execCommand("copy"); } catch { ok = false; }
@@ -344,6 +345,24 @@ async function copyRoomId() {
   const ok = await copyText(state.selected);
   flash($("copyId"), ok ? "Copied" : "Copy failed");
   if (!ok) prompt("Room UUID", state.selected);
+}
+
+// The room's metadata as it is now, in a popup that does not change while open (so it can be selected and copied).
+async function showMetadata() {
+  if (!state.selected) return;
+  try {
+    const details = await request("GET", `/api/rooms/${state.selected}`);
+    $("metadataRoom").textContent = details.name + (details.externalId ? ` · ${details.externalId}` : "");
+    $("metadataText").textContent = details.metadata && Object.keys(details.metadata).length
+      ? JSON.stringify(details.metadata, null, 2) : "This room has no metadata.";
+    $("copyMetadata").disabled = !details.metadata;
+    $("metadataDialog").showModal();
+  } catch (e) { alert(e.message); }
+}
+
+async function copyMetadata() {
+  const ok = await copyText($("metadataText").textContent);
+  flash($("copyMetadata"), ok ? "Copied" : "Copy failed");
 }
 
 async function invite() {
@@ -564,6 +583,10 @@ $("logout").onclick = signOut;
 $("createForm").onsubmit = createRoom;
 $("closeRoom").onclick = closeRoom;
 $("copyId").onclick = copyRoomId;
+$("showMetadata").onclick = showMetadata;
+$("copyMetadata").onclick = copyMetadata;
+$("closeMetadata").onclick = () => $("metadataDialog").close();
+$("metadataDialog").onclick = event => { if (event.target === $("metadataDialog")) $("metadataDialog").close(); };
 $("invite").onclick = invite;
 $("sessions").onclick = showSessions;
 $("olderEvents").onclick = olderEvents;

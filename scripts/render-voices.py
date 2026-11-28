@@ -4,9 +4,10 @@
 
 """Renders the speaking bots' voice clips (scripts/loadtest-linux-x64/voices) with Piper.
 
-The load tool joins a bot's name clip ("Bot, 3."), and in spatial rooms a direction clip ("North-west, behind, to
-your left.") and a distance clip ("15 metres."), into its line, so no speech engine is needed where the load tool runs (Linux or Windows). Re-run this
-only to change the voices or phrases; the clips are committed.
+The load tool joins a bot's greeting clip ("Hello, I am, Bot 3"), and in spatial rooms "at position" and the digits
+(and "minus": SpokenPosition.Words), into its line ("Hello, I am, Bot 3 at position three three. two five six. one
+zero zero."), so no speech engine is needed where the load tool runs (Linux or
+Windows). It trims each clip's silent ends. Re-run this only to change the voices or phrases; the clips are committed.
 
 Needs Piper (pip install piper-tts, in a virtual environment) and the voice models, e.g.:
     python -m piper.download_voices --data-dir ~/piper-voices \\
@@ -41,22 +42,12 @@ VOICES = [
 
 NAMES = 32  # a room holds at most 32 participants
 
-# Octants anticlockwise from east, as the load tool numbers them (Program.Spoken): compass, then relative to a
-# listener facing east (the browser client's starting direction).
-DIRECTIONS = [
-    ("east", "East, in front of you."),
-    ("north-east", "North-east, in front, to your left."),
-    ("north", "North, on your left."),
-    ("north-west", "North-west, behind, to your left."),
-    ("west", "West, behind you."),
-    ("south-west", "South-west, behind, to your right."),
-    ("south", "South, on your right."),
-    ("south-east", "South-east, in front, to your right."),
-]
-
-
-# Ring distances: bots stand on rings 10 m apart (5, 15, 25, 35 m by default); 5 m steps cover other --radius values.
-DISTANCES = list(range(5, 61, 5))
+# The number words SpokenPosition.Words uses (clip num-<key>.ogg): coordinates are said digit by digit. A digit
+# within a number carries on ("three,"); a number's last digit falls, like the end of a sentence ("three.").
+DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+NUMBER_WORDS = ([(str(n), f"{word},") for n, word in enumerate(DIGITS)]
+                + [(f"{n}-end", f"{word}.") for n, word in enumerate(DIGITS)]
+                + [("minus", "minus,")])
 
 
 CREDITS = """# Bot voices: credits and licences
@@ -74,9 +65,9 @@ Voices whose data do not allow redistribution were not used (e.g. alan, lessac, 
 """
 
 
-def name_text(number: int) -> str:
-    # The comma makes a pause between "Bot" and the number (flite ran them together; kept for the same rhythm).
-    return f"Bot, {number}."
+def greeting_text(number: int) -> str:
+    # The comma after "I am" makes a pause before the name.
+    return f"Hello, I am, Bot {number}"
 
 
 def render(voice: PiperVoice, speaker, text: str, out: pathlib.Path, scratch: pathlib.Path) -> None:
@@ -96,7 +87,7 @@ def main() -> None:
     parser.add_argument("--models", required=True, type=pathlib.Path, help="directory with the Piper .onnx voices")
     parser.add_argument("--out", type=pathlib.Path,
                         default=pathlib.Path(__file__).resolve().parent / "loadtest-linux-x64" / "voices")
-    parser.add_argument("--only", choices=["names", "directions", "distances"],
+    parser.add_argument("--only", choices=["greetings", "numbers"],
                         help="re-render just these clips in the existing set (keeps the rest unchanged in git)")
     args = parser.parse_args()
 
@@ -112,22 +103,19 @@ def main() -> None:
                 loaded[model] = PiperVoice.load(args.models / f"{model}.onnx")
             folder = args.out / voice_id
             folder.mkdir(exist_ok=True)
-            if args.only in (None, "names"):
+            if args.only in (None, "greetings"):
                 for number in range(1, NAMES + 1):
-                    render(loaded[model], speaker, name_text(number), folder / f"name-{number:02}.ogg", scratch)
-            if args.only in (None, "directions"):
-                for key, text in DIRECTIONS:
-                    render(loaded[model], speaker, text, folder / f"dir-{key}.ogg", scratch)
-            if args.only in (None, "distances"):
-                for metres in DISTANCES:
-                    render(loaded[model], speaker, f"{metres} metres.", folder / f"dist-{metres:02}.ogg", scratch)
+                    render(loaded[model], speaker, greeting_text(number), folder / f"hello-{number:02}.ogg", scratch)
+                render(loaded[model], speaker, "at position", folder / "at-position.ogg", scratch)
+            if args.only in (None, "numbers"):
+                for key, text in NUMBER_WORDS:
+                    render(loaded[model], speaker, text, folder / f"num-{key}.ogg", scratch)
             print(f"{voice_id}: {args.only or 'all clips'} rendered")
 
     manifest = {
-        "format": 1,
+        "format": 2,
         "names": NAMES,
-        "directions": [key for key, _ in DIRECTIONS],
-        "distances": DISTANCES,
+        "numbers": [key for key, _ in NUMBER_WORDS],
         "voices": [{"id": v, "model": m, "speaker": s, "credit": c} for v, m, s, c in VOICES],
     }
     (args.out / "voices.json").write_text(json.dumps(manifest, indent=2) + "\n")

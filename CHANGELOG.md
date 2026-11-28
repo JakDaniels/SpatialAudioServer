@@ -4,6 +4,9 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the admin page has a Metadata button that shows the selected room's metadata in a popup, to read and copy it without the live updates getting in the way.
+- Load tool: `--random [SIZE]` places room-mode bots at random, facing any way, anywhere in the region or in a SIZE m square round `--around` (else the middle of the region); `--seed N` repeats a layout.
+- Load tool: speaking bots now say "Hello, I am, Bot 3 at position 1 2 8. 6 4. 2 2." (region-local whole metres, digit by digit; `--region-size` for rooms that do not say their region) instead of their direction and distance.
 - Server: the admin page has a Copy UUID button for the selected room, as the live updates made the id hard to select; copying (also of invite links) now works over plain HTTP too.
 
 ## 0.5.0 (2026-11-27)

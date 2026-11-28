@@ -710,8 +710,15 @@ tested without GStreamer.
      Windows; flite is Linux-only). Voices chosen by ear and licence: Jenny (Dioco) and Cori (public domain), plus 6
      LibriTTS-R speakers (CC BY 4.0); credits in `voices/CREDITS.md`. Ruled out on licence: alan, lessac, ryan,
      hfc_male/female. Spatial room mode places bots on rings of the 8 compass points (5, 15, 25, 35 m; decided over
-     16-point compass, bearings or clock positions): every bot's "North-west, behind, to your left. 15 metres." is
-     exact, and the outer rings test distance.
+     16-point compass, bearings or clock positions), and the outer rings test distance.
+     Since 2026-11-28 each bot says "Hello, I am, Bot 3 at position 1 2 8. 6 4. 2 2." (whole metres, region-local,
+     digit by digit: easier to follow than "one hundred and twenty eight" for long numbers; each number's last digit
+     is rendered with a full stop, so the voice falls there) instead of its direction
+     and distance, which mattered less once bots stood round avatars in-world. The voices join a greeting clip, "at
+     position" and digit clips (2.6 MB in all); clip ends are trimmed at load. Region-local: the OpenSim module records each region's corner and size in its rooms'
+     metadata (`region`: x, y, sizeX, sizeY), so var-regions work; without it the load tool wraps by `--region-size`
+     (256). `--random [SIZE]` scatters bots over the region (or a square round the centre), facing random ways, at
+     the centre's height (NPCs settle onto the terrain; SAS does not know it); `--seed` repeats a layout.
    - **Plan for the OpenSim side (decided 2026-11-14).** Studied `OpenSim/Addons/os-webrtc-janus` (part of OpenSim
      master; `docs/reference/opensim`, git-ignored) and the Janus back end it ships.
      - **What exists:** `WebRtcVoiceRegionModule` serves the viewer's `ProvisionVoiceAccountRequest`,

@@ -149,7 +149,9 @@ public static class LoadTestProgram
         var clips = new List<AudioClip>();
         var n = options.Participants;
         // --spatial: rings of 8 compass points round the centre (where the browser client stands); see BotLayout.
-        var places = Enumerable.Range(0, n).Select(i => options.Spatial ? BotLayout.Place(i, n, options.Radius) : null).ToList();
+        // --random replaces the rings with places anywhere in the region (or a square round the centre).
+        var places = Enumerable.Range(0, n)
+            .Select(i => options.Spatial && options.Random is null ? BotLayout.Place(i, n, options.Radius) : null).ToList();
         var centre = new Vec3(0, 0, 0);
         if (options.Around is { } around)
         {
@@ -160,6 +162,28 @@ public static class LoadTestProgram
             centre = found;
             Console.WriteLine($"Bots stand round {around} at {centre.X:0.#}, {centre.Y:0.#}, {centre.Z:0.#}");
         }
+        // Where each bot stands and so what it says (region-local whole metres; see SpokenPosition).
+        var region = RoomRegion.From(info);
+        IReadOnlyList<RandomPlace>? scattered = null;
+        if (options.Random is { } random)
+        {
+            if (options.Around is null)
+            {
+                // No --around: scatter round the middle of the region (the room's, else the first --region-size square).
+                centre = region is { } r ? new Vec3(r.X + r.SizeX / 2, r.Y + r.SizeY / 2, 0)
+                    : new Vec3(options.RegionSize / 2.0, options.RegionSize / 2.0, 0);
+            }
+            var seed = options.Seed ?? Random.Shared.Next();
+            var area = RandomLayout.Area(centre, region, options.RegionSize, random.Size);
+            scattered = RandomLayout.Places(n, new Random(seed), area, centre.Z);
+            Console.WriteLine($"Bots stand at random in {area.MinX:0.#}..{area.MaxX:0.#}, {area.MinY:0.#}..{area.MaxY:0.#} " +
+                $"at height {centre.Z:0.#} (--seed {seed} repeats this)");
+        }
+        Vec3? PositionOf(int i) => scattered is not null ? scattered[i].Position
+            : places[i]?.Position is { } p ? new Vec3(centre.X + p.X, centre.Y + p.Y, centre.Z + p.Z) : null;
+        var spoken = Enumerable.Range(0, n)
+            .Select(i => PositionOf(i) is { } p ? SpokenPosition.Local(p, region, options.RegionSize) : ((int, int, int)?)null).ToList();
+        var phrases = Enumerable.Range(0, n).Select(i => SpokenPosition.Text(options.Name, i + 1, spoken[i])).ToList();
         foreach (var file in options.AudioFiles)
         {
             var keyword = file.ToLowerInvariant();
@@ -168,8 +192,8 @@ public static class LoadTestProgram
                 // Pre-rendered natural voices (any platform): each bot's line joined from its voice's clips.
                 var together = keyword == "voices-together";
                 var voices = BotVoices.Load(options.VoicesDirectory);
-                var lines = Enumerable.Range(0, n).Select(i => voices.Line(i, places[i])).ToList();
-                var arranged = AudioClip.Arrange(lines, Enumerable.Range(0, n).Select(i => $"\"{Phrase(options, i, places[i])}\"").ToList(), together);
+                var lines = Enumerable.Range(0, n).Select(i => voices.Line(i, spoken[i])).ToList();
+                var arranged = AudioClip.Arrange(lines, phrases.Select(p => $"\"{p}\"").ToList(), together);
                 clips.AddRange(arranged);
                 Console.WriteLine($"Audio: {voices.Voices.Count} voices from {voices.Directory} " +
                     $"{(together ? "speaking together" : "taking turns")}, a {arranged[0].Length.TotalSeconds:F1} s cycle, e.g. {arranged[^1].Path}");
@@ -179,7 +203,6 @@ public static class LoadTestProgram
             {
                 // Synthesised on the spot with libflite (Linux): robotic, but needs no voice files.
                 var together = keyword == "flite-together";
-                var phrases = Enumerable.Range(0, n).Select(i => Phrase(options, i, places[i])).ToList();
                 var voices = AudioClip.Speech(phrases, together);
                 clips.AddRange(voices);
                 Console.WriteLine($"Audio: {voices.Count} flite voices {(together ? "speaking together" : "taking turns")}, " +
@@ -223,8 +246,9 @@ public static class LoadTestProgram
         async Task<FakeClient> Join(int i)
         {
             var name = BotName(options, i);
-            var position = places[i]?.Position is { } p ? new Vec3(centre.X + p.X, centre.Y + p.Y, centre.Z + p.Z) : null;
-            var join = await Post<JoinResponse>(http, $"api/rooms/{roomId}/participants", new { displayName = name, position });
+            var position = PositionOf(i);
+            var orientation = scattered?[i].Orientation;
+            var join = await Post<JoinResponse>(http, $"api/rooms/{roomId}/participants", new { displayName = name, position, orientation });
             // Each client of a shared clip starts at a different point so they don't speak in unison.
             var clip = clips.Count > 0 ? clips[i % clips.Count] : null;
             var sharing = clips.Count > 0 ? (n + clips.Count - 1) / clips.Count : 1;
@@ -241,7 +265,8 @@ public static class LoadTestProgram
                 throw;
             }
             Console.WriteLine($"  {name} joined ({join.ParticipantId}){(i < talkers ? "" : ", silent")}" +
-                (places[i] is { } place ? $", {place.Distance:0.#} m {BotLayout.Describe(place.Octant)}" : ""));
+                (places[i] is { } place ? $", {place.Distance:0.#} m {BotLayout.Describe(place.Octant)}" : "") +
+                (scattered?[i] is { } at ? $", at {at.Position.X:0.#}, {at.Position.Y:0.#}, {at.Position.Z:0.#} facing {at.Facing:0}°" : ""));
             return client;
         }
 
@@ -369,14 +394,6 @@ public static class LoadTestProgram
 
     /// <summary>The display name: "Bot 1", "Bot 2", … (counted from 1).</summary>
     private static string BotName(Options options, int index) => $"{options.Name} {index + 1}";
-
-    /// <summary>
-    /// What bot <paramref name="index"/> says: "Bot, 12." and, when placed, "North-west, behind, to your left. 15 metres."
-    /// The comma makes a pause between the name and the number (without it flite ran them together). The pre-rendered
-    /// voices say the same (scripts/render-voices.py).
-    /// </summary>
-    private static string Phrase(Options options, int index, BotPlace? place) =>
-        $"{options.Name}, {index + 1}." + (place is null ? "" : $" {BotLayout.Spoken(place.Octant)}. {place.Distance:0.#} metres.");
 
     private sealed record RunResult(string Engine, bool Pass, double CpuCores, int Cores, long MemoryBytes, int Threads, double HeardMin);
 
@@ -544,10 +561,14 @@ public static class LoadTestProgram
     private static async Task<StatusResponse> Status(HttpClient http) =>
         (await http.GetFromJsonAsync<StatusResponse>("api/status", Json))!;
 
+    /// <summary>--random: anywhere in the region, or (with <see cref="Size"/>) a square of that many metres round the centre.</summary>
+    private sealed record RandomArea(double? Size);
+
     private sealed record Options(
         System.Uri Server, string ApiKey, int Participants, int Rooms, TimeSpan Duration, uint JitterBufferMs, bool Insecure,
         IReadOnlyList<string> Engines, int? Talkers, Guid? Room, IReadOnlyList<string> AudioFiles, double? Volume, string Name,
-        bool DurationSet, bool Spatial, double Radius, TimeSpan Warmup, string? VoicesDirectory, string? Around, bool Npc)
+        bool DurationSet, bool Spatial, double Radius, TimeSpan Warmup, string? VoicesDirectory, string? Around, bool Npc,
+        int RegionSize, RandomArea? Random, int? Seed)
     {
         public const string Usage =
             "Usage: SpatialAudioServer.LoadTest --api-key KEY [--server http://host:5000] [--participants 4] [--rooms 1]\n" +
@@ -563,18 +584,25 @@ public static class LoadTestProgram
             "Room mode (listening tests): SpatialAudioServer.LoadTest --api-key KEY --room ROOM_ID [--participants 4]\n" +
             "                                   [--audio voices|file.wav[,...]] [--spatial [--radius 5] [--around X,Y,Z|NAME]] [--talkers K]\n" +
             "                                   [--volume 1.0] [--name Bot] [--duration SECONDS] [--voices DIR] [--npc]\n" +
+            "                                   [--region-size 256] [--random [SIZE]] [--seed N]\n" +
             "  Adds participants to an existing room (e.g. one you are in with the browser client) and keeps them there\n" +
             "  until Ctrl+C or --duration, then removes them; the room is left alone. They send a tone each, or speak:\n" +
             "  --audio voices: natural pre-rendered voices (scripts/loadtest-linux-x64/voices; --voices DIR elsewhere).\n" +
-            "  Each bot says its name (\"Bot, 1\", …; --name changes \"Bot\"), and with --spatial where it stands, taking\n" +
-            "  turns; voices-together: all at once. flite / flite-together: the same words synthesised by libflite\n" +
+            "  Each bot says \"Hello, I am Bot 1\" (--name changes \"Bot\" for flite), and with --spatial \"at position X, Y,\n" +
+            "  Z\" (whole metres, region-local), taking turns; voices-together: all at once. flite / flite-together: the\n" +
+            "  same words synthesised by libflite\n" +
             "  (Linux only, robotic). white-noise / pink-noise: steady noise across the whole spectrum, to hear\n" +
             "  filtering by distance and direction. Or loop audio files (any format GStreamer decodes; shared round-robin).\n" +
             "  --volume scales what they send (default 1.0 for audio, 0.1 for tones).\n" +
             "  --spatial (spatial rooms): bots stand on the 8 compass points of rings round the centre, where the browser\n" +
             "  client puts you facing east: bots 1-8 on the first ring (--radius, default 5 m), 9-16 10 m further out, ….\n" +
             "  --around (implies --spatial): the rings' centre, a point or the participant with that display name (e.g. an\n" +
-            "  OpenSim avatar: they use global coordinates). \"In front\" etc. in the clips then assume you face east.\n" +
+            "  OpenSim avatar: they use global coordinates).\n" +
+            "  --region-size M: the spoken position is global mod M (default 256) when the room does not say its region\n" +
+            "  (the OpenSim module records each region's corner and size, var-regions included, in its rooms).\n" +
+            "  --random [SIZE] (implies --spatial): bots stand at random, facing any way, anywhere in the room's region\n" +
+            "  (or in a SIZE m square round the centre: --around, else the middle of the region), at the centre's height; NPCs settle onto the ground themselves.\n" +
+            "  --seed N repeats a layout (each run prints its seed).\n" +
             "  --npc: ask the room's region (OpenSim module, WebUserAvatars = optional or always) to show each bot in-world\n" +
             "  as an NPC at its position.";
 
@@ -599,6 +627,9 @@ public static class LoadTestProgram
             string? voices = null;
             string? around = null;
             var npc = false;
+            var regionSize = 256;
+            RandomArea? random = null;
+            int? seed = null;
             for (var i = 0; i < args.Length; i++)
             {
                 string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
@@ -619,6 +650,19 @@ public static class LoadTestProgram
                     case "--warmup": warmup = TimeSpan.FromSeconds(double.Parse(Value(), CultureInfo.InvariantCulture)); break;
                     case "--voices": voices = Value(); break;
                     case "--npc": npc = true; break;
+                    case "--region-size": regionSize = int.Parse(Value(), CultureInfo.InvariantCulture); break;
+                    case "--random":
+                        // An optional size: taken when the next argument is a number.
+                        double? size = null;
+                        if (i + 1 < args.Length && double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var s))
+                        {
+                            size = s > 0 ? s : throw new ArgumentException("--random SIZE must be more than 0 m.");
+                            i++;
+                        }
+                        random = new RandomArea(size);
+                        spatial = true;
+                        break;
+                    case "--seed": seed = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--jitter-ms": jitter = uint.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--insecure": insecure = true; break;
                     case "--talkers": talkers = int.Parse(Value(), CultureInfo.InvariantCulture); break;
@@ -650,12 +694,20 @@ public static class LoadTestProgram
             {
                 throw new ArgumentException("--engine can't be used with --room: the room already has its engine.");
             }
+            if (random is not null && room is null)
+            {
+                throw new ArgumentException("--random needs --room: it places bots in an existing room.");
+            }
+            if (regionSize < 1)
+            {
+                throw new ArgumentException("--region-size must be at least 1 m.");
+            }
             if (volume is < 0 or > 10)
             {
                 throw new ArgumentException("--volume must be between 0 and 10.");
             }
             return new Options(server, key, participants, rooms, duration, jitter, insecure, engines, talkers, room, audio, volume, name,
-                durationSet, spatial, radius, warmup, voices, around, npc);
+                durationSet, spatial, radius, warmup, voices, around, npc, regionSize, random, seed);
         }
     }
 }

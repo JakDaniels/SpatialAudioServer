@@ -60,3 +60,11 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .acoustic-row.inherited input, .acoustic-row.inherited select { opacity: .6; }
 .acoustic-row.overridden .source { color: var(--accent); }
 .acoustic-row button { padding: 0 .3rem; font-size: .8rem; }
+
+/* The room's metadata popup. */
+#metadataDialog { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  padding: 1rem 1.25rem; width: min(44rem, calc(100vw - 2rem)); max-height: 80vh; }
+#metadataDialog::backdrop { background: rgb(0 0 0 / .4); }
+#metadataDialog .hint { margin: 0 0 .5rem; }
+#metadataText { background: var(--code); border-radius: 6px; padding: .6rem .75rem; margin: 0; overflow: auto;
+  max-height: 60vh; font-size: .82rem; white-space: pre; user-select: text; }

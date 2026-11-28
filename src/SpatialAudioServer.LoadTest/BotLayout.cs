@@ -25,15 +25,6 @@ public static class BotLayout
     public const int PerRing = 8;
     public const double RingSpacing = 10;
 
-    /// <summary>The compass point names, by octant (as the voice clips are named: dir-&lt;key&gt;.ogg).</summary>
-    public static readonly string[] Keys = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
-
-    private static readonly string[] Compass = ["East", "North-east", "North", "North-west", "West", "South-west", "South", "South-east"];
-
-    private static readonly string[] Relative =
-        ["in front of you", "in front, to your left", "on your left", "behind, to your left", "behind you",
-         "behind, to your right", "on your right", "in front, to your right"];
-
     private static readonly string[] Short =
         ["in front (east)", "front-left (north-east)", "left (north)", "behind-left (north-west)", "behind (west)",
          "behind-right (south-west)", "right (south)", "front-right (south-east)"];
@@ -46,9 +37,58 @@ public static class BotLayout
         return new BotPlace(index, ring, octant, radius + ring * RingSpacing);
     }
 
-    /// <summary>What a bot says about where it is (as rendered in the voice clips): "North-west, behind, to your left".</summary>
-    public static string Spoken(int octant) => $"{Compass[octant]}, {Relative[octant]}";
-
     /// <summary>For the console: "behind-left (north-west)".</summary>
     public static string Describe(int octant) => Short[octant];
+}
+
+/// <summary>A randomly placed bot (<c>--random</c>): where it stands (global) and which way it faces.</summary>
+/// <param name="Facing">Degrees anticlockwise from east (0 = east, 90 = north), as OpenSim turns.</param>
+public sealed record RandomPlace(Vec3 Position, double Facing)
+{
+    /// <summary>The facing as a rotation about the vertical axis.</summary>
+    public Quat Orientation
+    {
+        get
+        {
+            var half = Facing * Math.PI / 360;
+            return new Quat(0, 0, Math.Round(Math.Sin(half), 6), Math.Round(Math.Cos(half), 6));
+        }
+    }
+}
+
+/// <summary>
+/// <c>--random</c>: bots stand anywhere in an area, facing any way. The area is the room's region (or, with a size, a
+/// square of that size round the centre, kept inside the region); all stand at the centre's height.
+/// </summary>
+public static class RandomLayout
+{
+    /// <summary>How far in from the area's edges bots stand, so none is on a region border.</summary>
+    public const double Margin = 1;
+
+    /// <summary>
+    /// The area bots may stand in: the region (from the room, else the <paramref name="regionSize"/> square holding the
+    /// centre), or a <paramref name="size"/> m square round the centre clipped to that region.
+    /// </summary>
+    public static (double MinX, double MinY, double MaxX, double MaxY) Area(Vec3 centre, RoomRegion? region, int regionSize, double? size)
+    {
+        var r = region ?? new RoomRegion(Math.Floor(centre.X / regionSize) * regionSize, Math.Floor(centre.Y / regionSize) * regionSize,
+            regionSize, regionSize);
+        double minX = r.X + Margin, minY = r.Y + Margin, maxX = r.X + r.SizeX - Margin, maxY = r.Y + r.SizeY - Margin;
+        if (size is { } s)
+        {
+            minX = Math.Max(minX, centre.X - s / 2);
+            maxX = Math.Min(maxX, centre.X + s / 2);
+            minY = Math.Max(minY, centre.Y - s / 2);
+            maxY = Math.Min(maxY, centre.Y + s / 2);
+        }
+        return maxX > minX && maxY > minY
+            ? (minX, minY, maxX, maxY)
+            : throw new ArgumentException("--random: the area round the centre is outside the region.");
+    }
+
+    public static IReadOnlyList<RandomPlace> Places(int count, Random random, (double MinX, double MinY, double MaxX, double MaxY) area, double z) =>
+        Enumerable.Range(0, count).Select(_ => new RandomPlace(
+            new Vec3(Math.Round(area.MinX + random.NextDouble() * (area.MaxX - area.MinX), 2),
+                Math.Round(area.MinY + random.NextDouble() * (area.MaxY - area.MinY), 2), z),
+            Math.Round(random.NextDouble() * 360, 1))).ToList();
 }
