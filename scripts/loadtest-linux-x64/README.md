@@ -132,6 +132,12 @@ R=1806b6ef-...                              # room ID: shown under the room name
 3. Turn with the **Facing** slider and the voices move round you. Stereo can't tell front from back, so bots in
    front and behind both sound centred.
 
+**Bots in an OpenSim region.** Give `--room` the region's room (its external id is `region:<uuid>`) and each bot
+joins the room a viewer standing where it does would be in: its parcel's room when the parcel has its own voice
+channel, otherwise the region's. Bots standing where voice is off are not joined. The region module (os-webrtc-sas)
+publishes each parcel's shape on OpenSim's 4 m grid for this. A bot moved across a parcel border (pushed, or by a
+script) leaves its room and joins the one there, as a viewer does. `--one-room` keeps every bot in the given room.
+
 **Scattering bots.** `--random` (implies `--spatial`) puts the bots anywhere in the room's region instead of on
 rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs (`--npc`) are stood on the
 ground by the OpenSim module (mesh ground too), and the bots follow: every 3 s the load tool reads where the server

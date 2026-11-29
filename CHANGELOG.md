@@ -4,6 +4,9 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Load tool: in an OpenSim region's room each bot joins the room a viewer standing there would be in (its parcel's, or the region's; none where voice is off), from the parcel maps the region module publishes, and moves room when it is moved across a parcel border; `--one-room` keeps them all in the given room.
+## 0.6.1 (2026-11-29)
+
 - Server: `GET /signal/{id}/pose` gives a participant its own position as the server has it, and the web client shows it (region-local in OpenSim rooms), updated every 3 s, so it follows its in-world NPC.
 - Load tool: bots follow where the server has them (an in-world NPC stood on the ground, pushed, or moved by a script) every 3 s, and a chattering bot says its new position from its next line.
 - Load tool: `--pause MIN-MAX` sets the random pause after each chattering bot's line (default now 2-30 s, was 0.4-10 s), so a crowd of bots is not all talking at once.
