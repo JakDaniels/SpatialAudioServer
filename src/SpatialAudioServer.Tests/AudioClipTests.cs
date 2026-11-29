@@ -49,9 +49,32 @@ public sealed class AudioClipTests() : MediaTestBase(SpatialAudioServer.Media.En
         var voices = AudioClip.Speech(["Bot 0.", "Hello, I am, Bot 1 at position 1 2 8."], SpeechMode.Chatter);
 
         Assert.Equal(2, voices.Count);
-        Assert.All(voices, v => Assert.Equal(AudioClip.ChatterPause, v.MaxPause));
+        Assert.All(voices, v => Assert.Equal(PauseRange.Default, v.Pause));
         Assert.True(voices[1].Pcm.Length > voices[0].Pcm.Length, "no shared cycle: each clip is as long as its line");
-        Assert.Null(AudioClip.Speech(["Bot 0."])[0].MaxPause); // in turn: a fixed, seamless cycle
+        Assert.Null(AudioClip.Speech(["Bot 0."])[0].Pause); // in turn: a fixed, seamless cycle
+        var slow = new PauseRange(TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(60));
+        Assert.All(AudioClip.Speech(["Bot 0."], SpeechMode.Chatter, slow), v => Assert.Equal(slow, v.Pause));
+    }
+
+    [Theory]
+    [InlineData("2-30", 2, 30)]
+    [InlineData("20 - 60", 20, 60)]
+    [InlineData("5", 5, 5)]
+    [InlineData("0.5-1.5", 0.5, 1.5)]
+    public void Pauses_are_a_range_or_one_value_in_seconds(string text, double min, double max)
+    {
+        Assert.Equal(new PauseRange(TimeSpan.FromSeconds(min), TimeSpan.FromSeconds(max)), PauseRange.Parse(text));
+    }
+
+    [Theory]
+    [InlineData("30-2")]
+    [InlineData("-5")]
+    [InlineData("a-b")]
+    [InlineData("1-2-3")]
+    [InlineData("4000")]
+    public void Bad_pauses_are_refused(string text)
+    {
+        Assert.Throws<ArgumentException>(() => PauseRange.Parse(text));
     }
 
     [Fact]

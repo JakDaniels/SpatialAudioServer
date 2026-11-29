@@ -92,7 +92,10 @@ R=1806b6ef-...                              # room ID: shown under the room name
   so they don't speak in unison.
 - `--audio voices` makes the bots speak in natural voices. Each bot says hello, and with `--spatial` where it
   stands, in whole metres and digit by digit: "Hello, I am, Bot 2 at position 1 2 8. 6 4. 2 2." They chatter, like
-  a room of people: each repeats its line on its own, with a random pause of 0.4 to 10 s after it. `--in-turn` has
+  a room of people: each repeats its line on its own, with a random pause after it (`--pause MIN-MAX` in seconds,
+  default `2-30`, or one value for a fixed pause). Longer pauses mean fewer talking at once: with 28 bots saying their
+  position (about 6.5 s a line), about 8 at a time with the default, about 4 with `--pause 20-60`. The acoustic
+  engine's silence gate skips the rest (a voice is still mixed for 0.8 s, or its room's reverb tail, after it stops). `--in-turn` has
   them take turns instead, like a conversation; `voices-together` has them all speak at once. The speech is pre-rendered clips in `voices/` next to the load tool
   (8 voices, rotating, up to 32 bots; numbers are joined from digit clips), so nothing needs installing and it works on Linux and Windows. Credits and
   licences are in `voices/CREDITS.md`. Re-render with `scripts/render-voices.py` (needs Piper) only to change them.
@@ -130,8 +133,9 @@ R=1806b6ef-...                              # room ID: shown under the room name
    front and behind both sound centred.
 
 **Scattering bots.** `--random` (implies `--spatial`) puts the bots anywhere in the room's region instead of on
-rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs settle onto the
-ground themselves. `--random SIZE` keeps them in a SIZE m square round the centre (`--around`, else the middle of the region),
+rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs (`--npc`) are stood on the
+ground by the OpenSim module (mesh ground too), and the bots follow: every 3 s the load tool reads where the server
+has them (also after a push or a script moves an NPC), and a chattering bot says its new position from its next line. `--random SIZE` keeps them in a SIZE m square round the centre (`--around`, else the middle of the region),
 clipped to the region. Bots stay
 1 m inside the region's edges. Each run prints its seed; `--seed N` repeats a layout.
 

@@ -226,10 +226,17 @@ async function startCall(participantId, joinToken, roomName, displayName, roomId
   call = {
     participantId, roomId, joinToken, chosenName: chosenName ?? null, inWorldAvatar, sessionToken: null, pc: null, stream: null, iceServers: [],
     epoch: 0, reconnects: 0, closed: false, audio: null, statsTimer: null, lastStats: null,
+    poseTimer: null, position: null,
   };
   try {
     const config = await request("GET", `/signal/${participantId}/config`, { bearer: joinToken });
     call.iceServers = config.iceServers;
+    // Spatial rooms: where the server has us now (an in-world NPC stands on the ground, can be pushed or moved by a
+    // script), every 3 s.
+    if (config.spatial) {
+      call.poseTimer = setInterval(followPose, 3000);
+      followPose();
+    }
     if (config.inWorldAvatars === "always") log("this region shows web users in-world: you will appear as an NPC");
     else if (inWorldAvatar) log("you asked to appear in-world as an NPC");
     // Show Facing when this participant may turn itself (spatial rooms by default). Starts facing east.
@@ -381,6 +388,7 @@ async function endCall(reason) {
   call.closed = true;
   call.epoch++;
   clearInterval(call.statsTimer);
+  clearInterval(call.poseTimer);
   call.pc?.close();
   call.stream?.getTracks().forEach(t => t.stop());
   await call.audio?.close().catch(() => {});
@@ -432,6 +440,23 @@ function meter(source, bar) {
   })();
 }
 
+// Our position as the server has it, region-local when the room says its region (OpenSim rooms), else as held.
+async function followPose() {
+  if (!call || call.closed) return;
+  let pose;
+  try {
+    pose = await request("GET", `/signal/${call.participantId}/pose`, { bearer: call.sessionToken ?? call.joinToken });
+  } catch { return; } // not connected yet, or the server is busy: next time
+  if (!pose?.position) return;
+  const { x, y, z } = pose.position;
+  const r = pose.region;
+  const text = r ? `${positionText({ x: x - r.x, y: y - r.y, z })} in the region` : positionText(pose.position);
+  if (text !== call.position) {
+    log(call.position ? `you are now at ${text}` : `you are at ${text}`);
+    call.position = text;
+  }
+}
+
 async function showStats() {
   const pc = call?.pc;
   if (!pc || pc.connectionState === "closed") return;
@@ -459,6 +484,7 @@ async function showStats() {
     "Lost (in / out)": `${inbound?.packetsLost ?? "–"} / ${remoteInbound?.packetsLost ?? "–"}`,
     "Jitter": inbound?.jitter != null ? `${(inbound.jitter * 1000).toFixed(1)} ms` : "–",
     "Round trip": pair?.currentRoundTripTime != null ? `${(pair.currentRoundTripTime * 1000).toFixed(1)} ms` : "–",
+    ...(call.position ? { "Position": call.position } : {}),
     "Path": local && remote ? `${local.candidateType} ${local.protocol} → ${remote.address ?? remote.ip}:${remote.port} (${remote.candidateType})` : "–",
   };
   call.lastStats = { time: now, inBytes: inbound?.bytesReceived, outBytes: outbound?.bytesSent };

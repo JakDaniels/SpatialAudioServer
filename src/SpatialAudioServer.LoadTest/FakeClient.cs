@@ -420,6 +420,14 @@ public sealed class FakeClient : IDisposable
     /// queued, so this thread runs at the rate the send path consumes. clocksync makes that real time explicitly
     /// (measured: the send path already paces without it, but that depends on webrtcbin internals).
     /// </summary>
+    /// <summary>
+    /// Says <paramref name="clip"/> instead from the end of the line being said (a chattering bot whose position
+    /// changed). Any thread.
+    /// </summary>
+    public void ReplaceClip(AudioClip clip) => Volatile.Write(ref _nextClip, clip);
+
+    private AudioClip? _nextClip;
+
     private void PumpClip(AppSrc appsrc, AudioClip clip, int offset)
     {
         const int chunkBytes = AudioClip.Rate / 50 * 2;
@@ -428,11 +436,10 @@ public sealed class FakeClient : IDisposable
         var position = (offset & ~1) % pcm.Length;
         // A chattering clip: said once, then a random pause (starting with one), and again.
         var random = new Random();
-        int Pause() => clip.MaxPause is { } max
-            ? (int)(AudioClip.Rate * (AudioClip.MinChatterPause.TotalSeconds
-                + random.NextDouble() * (max - AudioClip.MinChatterPause).TotalSeconds)) * 2
+        int Pause() => clip.Pause is { } range
+            ? (int)(AudioClip.Rate * (range.Min.TotalSeconds + random.NextDouble() * (range.Max - range.Min).TotalSeconds)) * 2
             : 0;
-        var silence = clip.MaxPause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.TotalSeconds) * 2 : 0;
+        var silence = clip.Pause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.Max.TotalSeconds) * 2 : 0;
         long ms = 0;
         try
         {
@@ -454,6 +461,11 @@ public sealed class FakeClient : IDisposable
                     position = (position + n) % pcm.Length;
                     if (position == 0)
                     {
+                        if (Interlocked.Exchange(ref _nextClip, null) is { } next)
+                        {
+                            clip = next;
+                            pcm = clip.Pcm;
+                        }
                         silence = Pause();
                     }
                 }

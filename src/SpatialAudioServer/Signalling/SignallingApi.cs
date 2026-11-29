@@ -25,6 +25,15 @@ public sealed record CandidateDto(string? Candidate, uint SdpMLineIndex);
 /// <param name="ClientNamed">It may choose its own name (send displayName with the offer).</param>
 /// <param name="InWorldAvatars">Whether the room's integration shows web participants in-world: Optional = offer a
 /// choice (send inWorldAvatar with the offer), Always = it will.</param>
+/// <summary>
+/// Where the participant is now, as the server has it (<c>GET /signal/{id}/pose</c>): its position (moved by the
+/// region module when its NPC is stood on the ground, pushed or moved by a script), its facing, and where it hears from
+/// when that differs; <see cref="Region"/> is the room's region (corner and size, from the OpenSim module's metadata),
+/// for showing the position region-local.
+/// </summary>
+public sealed record OwnPose(
+    Vec3? Position, Quat? Orientation, Vec3? ListenerPosition, Quat? ListenerOrientation, System.Text.Json.Nodes.JsonObject? Region);
+
 public sealed record ClientConfig(
     IReadOnlyList<IceServerDto> IceServers, bool Spatial = false, ClientPose ClientPose = ClientPose.None,
     string? DisplayName = null, bool ClientNamed = false, InWorldAvatars InWorldAvatars = InWorldAvatars.Off);
@@ -85,6 +94,17 @@ public static class SignallingApi
                 .Select(s => s.CredentialsFor(participantId.ToString(), now) is var (user, credential)
                     ? new IceServerDto(s.Urls, user, credential) : null!).ToList(), room.Spatial, room.ClientPose,
                 me.DisplayName, me.ClientNamed, room.InWorldAvatars);
+        });
+
+        // Where the participant is now, as the server has it. Join token or session token.
+        signal.MapGet("/pose", (Guid participantId, HttpContext http, SignalSessions sessions, RoomManager rooms) =>
+        {
+            var roomId = sessions.AuthorizeReadOnly(participantId, Bearer(http));
+            var (room, _) = rooms.GetRoom(roomId);
+            var me = rooms.GetParticipant(roomId, participantId);
+            var region = room.Metadata?["region"] as System.Text.Json.Nodes.JsonObject;
+            return new OwnPose(me.Position, me.Orientation, me.ListenerPosition, me.ListenerOrientation,
+                region?.DeepClone() as System.Text.Json.Nodes.JsonObject);
         });
 
         // The participant's own pose, within the room's clientPose (today: turning only). Session token.
