@@ -111,7 +111,7 @@ public static class LoadTestProgram
     /// The --around point: "X,Y,Z", or the position of the room's participant with that display name (e.g. an avatar
     /// in OpenSim, which uses global coordinates). Null (after an error message) when there is no such participant.
     /// </summary>
-    private static async Task<Vec3?> Centre(HttpClient http, Guid roomId, string around)
+    private static async Task<Vec3?> Centre(HttpClient http, IReadOnlyList<Guid> roomIds, string around)
     {
         var parts = around.Split(',', StringSplitOptions.TrimEntries);
         if (parts.Length == 3 && parts.All(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out _)))
@@ -119,16 +119,19 @@ public static class LoadTestProgram
             var v = parts.Select(p => double.Parse(p, CultureInfo.InvariantCulture)).ToArray();
             return new Vec3(v[0], v[1], v[2]);
         }
-        var list = await http.GetFromJsonAsync<JsonElement>($"api/rooms/{roomId}/participants", Json);
-        foreach (var p in list.EnumerateArray())
+        foreach (var roomId in roomIds)
         {
-            if (string.Equals(p.GetProperty("displayName").GetString(), around, StringComparison.OrdinalIgnoreCase)
-                && p.TryGetProperty("position", out var pos) && pos.ValueKind == JsonValueKind.Object)
+            var list = await http.GetFromJsonAsync<JsonElement>($"api/rooms/{roomId}/participants", Json);
+            foreach (var p in list.EnumerateArray())
             {
-                return new Vec3(pos.GetProperty("x").GetDouble(), pos.GetProperty("y").GetDouble(), pos.GetProperty("z").GetDouble());
+                if (string.Equals(p.GetProperty("displayName").GetString(), around, StringComparison.OrdinalIgnoreCase)
+                    && p.TryGetProperty("position", out var pos) && pos.ValueKind == JsonValueKind.Object)
+                {
+                    return new Vec3(pos.GetProperty("x").GetDouble(), pos.GetProperty("y").GetDouble(), pos.GetProperty("z").GetDouble());
+                }
             }
         }
-        Console.Error.WriteLine($"--around: no participant named \"{around}\" with a position in room {roomId}.");
+        Console.Error.WriteLine($"--around: no participant named \"{around}\" with a position in room {string.Join(" or ", roomIds)}.");
         return null;
     }
 
@@ -146,6 +149,16 @@ public static class LoadTestProgram
         }
         var info = await room.Content.ReadFromJsonAsync<JsonElement>(Json);
 
+        // An OpenSim region's room: each bot goes to the room a viewer standing where it does would be in (its parcel's,
+        // or the region's), from the parcel maps the region module publishes; none where voice is off. --one-room: all
+        // in this room.
+        var placement = options.OneRoom ? null : await RegionRooms.LoadAsync(http, roomId, info, Json);
+        if (placement is not null)
+        {
+            Console.WriteLine($"Region room: bots join the room of the parcel they stand in ({placement.Parcels.Count} parcel room(s) " +
+                $"with their own voice{(placement.HasVoiceOff ? "; none where voice is off" : "")}; --one-room keeps them all here)");
+        }
+
         var clips = new List<AudioClip>();
         var n = options.Participants;
         // --spatial: rings of 8 compass points round the centre (where the browser client stands); see BotLayout.
@@ -155,7 +168,7 @@ public static class LoadTestProgram
         var centre = new Vec3(0, 0, 0);
         if (options.Around is { } around)
         {
-            if (await Centre(http, roomId, around) is not { } found)
+            if (await Centre(http, placement?.All.Select(r => r.Id).ToList() ?? [roomId], around) is not { } found)
             {
                 return 2;
             }
@@ -259,15 +272,30 @@ public static class LoadTestProgram
             stop.Cancel();
         };
         Console.CancelKeyPress += onCancel;
-        var clients = new List<FakeClient>();
+        // Bot i (null: not in a room: it stands where voice is off), and the room it is in.
+        var bots = new FakeClient?[n];
+        var botRoom = new Guid[n];
+        IEnumerable<FakeClient> Clients() => bots.OfType<FakeClient>();
 
-        // Bot i joins (again, after a server restart: same name, place and audio).
-        async Task<FakeClient> Join(int i)
+        // Bot i joins (again, after a server restart, or in another room after moving across a parcel border: same
+        // name and audio, where it is now). Null where voice is off.
+        async Task<FakeClient?> Join(int i)
         {
             var name = BotName(options, i);
             var position = PositionOf(i);
+            var target = new BotRoom(roomId, "");
+            if (placement is not null && position is { } standing)
+            {
+                if (placement.RoomAt(standing) is not { } found)
+                {
+                    Console.WriteLine($"  {name} stands where voice is off: not joined");
+                    return null;
+                }
+                target = found;
+            }
             var orientation = scattered?[i].Orientation;
-            var join = await Post<JoinResponse>(http, $"api/rooms/{roomId}/participants", new { displayName = name, position, orientation });
+            var join = await Post<JoinResponse>(http, $"api/rooms/{target.Id}/participants", new { displayName = name, position, orientation });
+            botRoom[i] = target.Id;
             // Each client of a shared clip starts at a different point so they don't speak in unison.
             var clip = clips.Count > 0 ? clips[i % clips.Count] : null;
             var sharing = clips.Count > 0 ? (n + clips.Count - 1) / clips.Count : 1;
@@ -283,9 +311,9 @@ public static class LoadTestProgram
                 client.Dispose();
                 throw;
             }
-            Console.WriteLine($"  {name} joined ({join.ParticipantId}){(i < talkers ? "" : ", silent")}" +
+            Console.WriteLine($"  {name} joined{(placement is null ? "" : $" {target.Name}")} ({join.ParticipantId}){(i < talkers ? "" : ", silent")}" +
                 (places[i] is { } place ? $", {place.Distance:0.#} m {BotLayout.Describe(place.Octant)}" : "") +
-                (scattered?[i] is { } at ? $", at {at.Position.X:0.#}, {at.Position.Y:0.#}, {at.Position.Z:0.#} facing {at.Facing:0}°" : ""));
+                (scattered?[i] is { } at && position is { } p ? $", at {p.X:0.#}, {p.Y:0.#}, {p.Z:0.#} facing {at.Facing:0}°" : ""));
             return client;
         }
 
@@ -308,51 +336,81 @@ public static class LoadTestProgram
         var spatialRoom = roomSpatial && options.Spatial;
         async Task FollowPositions()
         {
-            JsonElement list;
-            try
-            {
-                list = await http.GetFromJsonAsync<JsonElement>($"api/rooms/{roomId}/participants", Json);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
-            {
-                return; // the server is busy or restarting: next time
-            }
             var positions = new Dictionary<Guid, Vec3>();
-            foreach (var p in list.EnumerateArray())
+            foreach (var inRoom in botRoom.Where((_, i) => bots[i] is not null).Distinct())
             {
-                if (p.TryGetProperty("position", out var pos) && pos.ValueKind == JsonValueKind.Object
-                    && Guid.TryParse(p.GetProperty("id").GetString(), out var id))
+                JsonElement list;
+                try
                 {
-                    positions[id] = new Vec3(pos.GetProperty("x").GetDouble(), pos.GetProperty("y").GetDouble(), pos.GetProperty("z").GetDouble());
+                    list = await http.GetFromJsonAsync<JsonElement>($"api/rooms/{inRoom}/participants", Json);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+                {
+                    return; // the server is busy or restarting: next time
+                }
+                foreach (var p in list.EnumerateArray())
+                {
+                    if (p.TryGetProperty("position", out var pos) && pos.ValueKind == JsonValueKind.Object
+                        && Guid.TryParse(p.GetProperty("id").GetString(), out var id))
+                    {
+                        positions[id] = new Vec3(pos.GetProperty("x").GetDouble(), pos.GetProperty("y").GetDouble(), pos.GetProperty("z").GetDouble());
+                    }
                 }
             }
-            for (var i = 0; i < clients.Count; i++)
+            for (var i = 0; i < n; i++)
             {
-                if (!positions.TryGetValue(clients[i].ParticipantId, out var now))
+                if (bots[i] is not { } bot || !positions.TryGetValue(bot.ParticipantId, out var now))
                 {
                     continue;
                 }
                 current[i] = now;
                 var local = SpokenPosition.Local(now, region, options.RegionSize);
-                if (spoken[i] == local)
+                if (spoken[i] != local)
                 {
-                    continue;
+                    spoken[i] = local;
+                    phrases[i] = SpokenPosition.Text(options.Name, i + 1, local);
+                    if (speak is not null && i < talkers)
+                    {
+                        clips[i] = speak(i); // also for joining again
+                        bot.ReplaceClip(clips[i]);
+                    }
+                    Console.WriteLine($"  {bot.Name} is now at {now.X:0.#}, {now.Y:0.#}, {now.Z:0.#}" +
+                        (speak is not null && i < talkers ? $": \"{phrases[i]}\"" : ""));
                 }
-                spoken[i] = local;
-                phrases[i] = SpokenPosition.Text(options.Name, i + 1, local);
-                if (speak is not null && i < talkers)
+                // Moved across a parcel border (pushed, or by a script): into the room there, as a viewer goes.
+                if (placement is not null && placement.RoomAt(now)?.Id != botRoom[i])
                 {
-                    clients[i].ReplaceClip(speak(i));
+                    var left = botRoom[i];
+                    try
+                    {
+                        bots[i] = await Join(i);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine($"  {bot.Name} could not join the room it moved into ({ex.Message}); staying");
+                        continue;
+                    }
+                    try
+                    {
+                        await bot.LeaveAsync(http);
+                    }
+                    catch (Exception)
+                    {
+                        await http.DeleteAsync($"api/rooms/{left}/participants/{bot.ParticipantId}");
+                    }
+                    bot.Dispose();
+                    if (bots[i] is null)
+                    {
+                        Console.WriteLine($"  {bot.Name} moved where voice is off: left");
+                    }
                 }
-                Console.WriteLine($"  {clients[i].Name} is now at {now.X:0.#}, {now.Y:0.#}, {now.Z:0.#}" +
-                    (speak is not null && i < talkers ? $": \"{phrases[i]}\"" : ""));
             }
         }
         try
         {
             for (var i = 0; i < n && !stop.IsCancellationRequested; i++)
             {
-                clients.Add(await Join(i));
+                bots[i] = await Join(i);
             }
 
             Console.WriteLine(options.DurationSet
@@ -371,13 +429,13 @@ public static class LoadTestProgram
                 {
                     break;
                 }
-                if (clients.Any(c => c.Removed || c.IceError is not null || !c.AudioFlowing)
+                if (Clients().Any(c => c.Removed || c.IceError is not null || !c.AudioFlowing)
                     && await StartedAt() is { } now && now != startedAt)
                 {
                     Console.WriteLine("The server restarted: joining again");
                     startedAt = now;
                     reported.Clear();
-                    rejoin.UnionWith(Enumerable.Range(0, clients.Count));
+                    rejoin.UnionWith(Enumerable.Range(0, n).Where(i => bots[i] is not null));
                 }
                 foreach (var i in rejoin.ToList())
                 {
@@ -388,8 +446,8 @@ public static class LoadTestProgram
                     try
                     {
                         var again = await Join(i);
-                        clients[i].Dispose();
-                        clients[i] = again;
+                        bots[i]?.Dispose();
+                        bots[i] = again;
                         rejoin.Remove(i);
                     }
                     catch (Exception ex)
@@ -401,11 +459,16 @@ public static class LoadTestProgram
                 {
                     continue;
                 }
-                foreach (var gone in clients.Where(c => c.Removed && reported.Add(c)))
+                foreach (var gone in Clients().Where(c => c.Removed && reported.Add(c)))
                 {
                     Console.WriteLine($"  {gone.Name} was removed by the server");
                 }
-                if (clients.All(c => c.Removed))
+                if (!Clients().Any())
+                {
+                    Console.WriteLine("No bot is in a room (they all stand where voice is off); exiting.");
+                    return 0;
+                }
+                if (Clients().All(c => c.Removed))
                 {
                     HttpResponseMessage check;
                     try
@@ -428,7 +491,7 @@ public static class LoadTestProgram
                 }
                 if (tick % 10 == 0)
                 {
-                    var active = clients.Where(c => !c.Removed).ToList();
+                    var active = Clients().Where(c => !c.Removed).ToList();
                     var failed = active.Where(c => c.IceError is not null).Select(c => c.Name).ToList();
                     Console.WriteLine($"  {active.Count(c => c.AudioFlowing)}/{active.Count} receiving audio" +
                         (failed.Count > 0 ? $"; ICE exchange failed: {string.Join(", ", failed)}" : ""));
@@ -440,8 +503,12 @@ public static class LoadTestProgram
         {
             Console.CancelKeyPress -= onCancel;
             Console.WriteLine("Leaving…");
-            foreach (var client in clients)
+            for (var i = 0; i < n; i++)
             {
+                if (bots[i] is not { } client)
+                {
+                    continue;
+                }
                 if (client.Removed)
                 {
                     client.Dispose(); // already gone on the server
@@ -454,7 +521,7 @@ public static class LoadTestProgram
                 catch (Exception ex)
                 {
                     Console.Error.WriteLine($"  {client.Name}: leave failed ({ex.Message}); removing it via the control API");
-                    await http.DeleteAsync($"api/rooms/{roomId}/participants/{client.ParticipantId}");
+                    await http.DeleteAsync($"api/rooms/{botRoom[i]}/participants/{client.ParticipantId}");
                 }
                 client.Dispose();
             }
@@ -637,7 +704,7 @@ public static class LoadTestProgram
         System.Uri Server, string ApiKey, int Participants, int Rooms, TimeSpan Duration, uint JitterBufferMs, bool Insecure,
         IReadOnlyList<string> Engines, int? Talkers, Guid? Room, IReadOnlyList<string> AudioFiles, double? Volume, string Name,
         bool DurationSet, bool Spatial, double Radius, TimeSpan Warmup, string? VoicesDirectory, string? Around, bool Npc,
-        int RegionSize, RandomArea? Random, int? Seed, bool InTurn, PauseRange Pause)
+        int RegionSize, RandomArea? Random, int? Seed, bool InTurn, PauseRange Pause, bool OneRoom)
     {
         public const string Usage =
             "Usage: SpatialAudioServer.LoadTest --api-key KEY [--server http://host:5000] [--participants 4] [--rooms 1]\n" +
@@ -653,7 +720,7 @@ public static class LoadTestProgram
             "Room mode (listening tests): SpatialAudioServer.LoadTest --api-key KEY --room ROOM_ID [--participants 4]\n" +
             "                                   [--audio voices|file.wav[,...]] [--spatial [--radius 5] [--around X,Y,Z|NAME]] [--talkers K]\n" +
             "                                   [--volume 1.0] [--name Bot] [--duration SECONDS] [--voices DIR] [--npc]\n" +
-            "                                   [--region-size 256] [--random [SIZE]] [--seed N] [--in-turn] [--pause 2-30]\n" +
+            "                                   [--region-size 256] [--random [SIZE]] [--seed N] [--in-turn] [--pause 2-30] [--one-room]\n" +
             "  Adds participants to an existing room (e.g. one you are in with the browser client) and keeps them there\n" +
             "  until Ctrl+C or --duration, then removes them; the room is left alone. They send a tone each, or speak:\n" +
             "  --audio voices: natural pre-rendered voices (scripts/loadtest-linux-x64/voices; --voices DIR elsewhere).\n" +
@@ -674,6 +741,9 @@ public static class LoadTestProgram
             "  --random [SIZE] (implies --spatial): bots stand at random, facing any way, anywhere in the room's region\n" +
             "  (or in a SIZE m square round the centre: --around, else the middle of the region), at the centre's height; NPCs settle onto the ground themselves.\n" +
             "  --seed N repeats a layout (each run prints its seed).\n" +
+            "  An OpenSim region's room (region:<uuid>) puts each bot in the room a viewer standing there would be in: its\n" +
+            "  parcel's when the parcel has its own voice, else the region's; none where voice is off (from the maps the\n" +
+            "  region module publishes). A bot moved across a parcel border joins the room there. --one-room: all in ROOM_ID.\n" +
             "  --npc: ask the room's region (OpenSim module, WebUserAvatars = optional or always) to show each bot in-world\n" +
             "  as an NPC at its position.";
 
@@ -703,6 +773,7 @@ public static class LoadTestProgram
             int? seed = null;
             var inTurn = false;
             var pause = PauseRange.Default;
+            var oneRoom = false;
             for (var i = 0; i < args.Length; i++)
             {
                 string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
@@ -738,6 +809,7 @@ public static class LoadTestProgram
                     case "--seed": seed = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--in-turn": inTurn = true; break;
                     case "--pause": pause = PauseRange.Parse(Value()); break;
+                    case "--one-room": oneRoom = true; break;
                     case "--jitter-ms": jitter = uint.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--insecure": insecure = true; break;
                     case "--talkers": talkers = int.Parse(Value(), CultureInfo.InvariantCulture); break;
@@ -782,7 +854,7 @@ public static class LoadTestProgram
                 throw new ArgumentException("--volume must be between 0 and 10.");
             }
             return new Options(server, key, participants, rooms, duration, jitter, insecure, engines, talkers, room, audio, volume, name,
-                durationSet, spatial, radius, warmup, voices, around, npc, regionSize, random, seed, inTurn, pause);
+                durationSet, spatial, radius, warmup, voices, around, npc, regionSize, random, seed, inTurn, pause, oneRoom);
         }
     }
 }

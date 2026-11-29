@@ -4,6 +4,7 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Load tool: in an OpenSim region's room each bot joins the room a viewer standing there would be in (its parcel's, or the region's; none where voice is off), from the parcel maps the region module publishes, and moves room when it is moved across a parcel border; `--one-room` keeps them all in the given room.
 ## 0.6.1 (2026-11-29)
 
 - Server: `GET /signal/{id}/pose` gives a participant its own position as the server has it, and the web client shows it (region-local in OpenSim rooms), updated every 3 s, so it follows its in-world NPC.
