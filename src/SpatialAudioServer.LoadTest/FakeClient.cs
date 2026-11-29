@@ -428,11 +428,10 @@ public sealed class FakeClient : IDisposable
         var position = (offset & ~1) % pcm.Length;
         // A chattering clip: said once, then a random pause (starting with one), and again.
         var random = new Random();
-        int Pause() => clip.MaxPause is { } max
-            ? (int)(AudioClip.Rate * (AudioClip.MinChatterPause.TotalSeconds
-                + random.NextDouble() * (max - AudioClip.MinChatterPause).TotalSeconds)) * 2
+        int Pause() => clip.Pause is { } range
+            ? (int)(AudioClip.Rate * (range.Min.TotalSeconds + random.NextDouble() * (range.Max - range.Min).TotalSeconds)) * 2
             : 0;
-        var silence = clip.MaxPause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.TotalSeconds) * 2 : 0;
+        var silence = clip.Pause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.Max.TotalSeconds) * 2 : 0;
         long ms = 0;
         try
         {

@@ -4,6 +4,7 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Load tool: `--pause MIN-MAX` sets the random pause after each chattering bot's line (default now 2-30 s, was 0.4-10 s), so a crowd of bots is not all talking at once.
 ## 0.6.0 (2026-11-29)
 
 - Server: a departed participant's WebRTC objects are now released while its connection is still up, fixing a crash after people left (seen on GStreamer 1.24); per-buffer probes no longer go through the GStreamer binding.

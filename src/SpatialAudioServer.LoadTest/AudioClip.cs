@@ -13,7 +13,7 @@ namespace SpatialAudioServer.LoadTest;
 /// <summary>How speaking bots' lines are arranged.</summary>
 public enum SpeechMode
 {
-    /// <summary>Each bot repeats its line on its own, a random pause (up to <see cref="AudioClip.ChatterPause"/>) after
+    /// <summary>Each bot repeats its line on its own, a random pause (<see cref="PauseRange"/>, <c>--pause</c>) after
     /// each: a room of people chattering.</summary>
     Chatter,
 
@@ -24,27 +24,57 @@ public enum SpeechMode
     Together,
 }
 
+/// <summary>
+/// The pause after a chattering bot's line: a random length from <see cref="Min"/> to <see cref="Max"/>
+/// (<c>--pause MIN-MAX</c>, or one value for a fixed pause).
+/// </summary>
+public sealed record PauseRange(TimeSpan Min, TimeSpan Max)
+{
+    /// <summary>
+    /// 2-30 s: with 28 bots saying their position (about 6.5 s a line) about 8 talk at once, so the silence gate has
+    /// quiet voices to skip (0.4-10 s had about 16 talking, and most of the rest still in their hold or room tail).
+    /// </summary>
+    public static readonly PauseRange Default = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(30));
+
+    /// <summary>"MIN-MAX" or "SECONDS" (seconds, 0 to 3600).</summary>
+    public static PauseRange Parse(string text)
+    {
+        var parts = text.Split('-', StringSplitOptions.TrimEntries);
+        if (parts.Length is < 1 or > 2
+            || !parts.All(p => double.TryParse(p, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)
+                && v is >= 0 and <= 3600))
+        {
+            throw new ArgumentException($"--pause needs MIN-MAX or SECONDS, 0 to 3600 s (not \"{text}\").");
+        }
+        var values = parts.Select(p => double.Parse(p, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var (min, max) = (values[0], values[^1]);
+        return min <= max
+            ? new PauseRange(TimeSpan.FromSeconds(min), TimeSpan.FromSeconds(max))
+            : throw new ArgumentException($"--pause: the shortest pause ({min} s) is longer than the longest ({max} s).");
+    }
+
+    public override string ToString() => Min == Max
+        ? $"{Min.TotalSeconds:0.#} s"
+        : $"{Min.TotalSeconds:0.#}-{Max.TotalSeconds:0.#} s";
+}
+
 public sealed class AudioClip
 {
-    /// <summary>The longest pause after a chattering bot's line; the shortest is <see cref="MinChatterPause"/>.</summary>
-    public static readonly TimeSpan ChatterPause = TimeSpan.FromSeconds(10);
-    public static readonly TimeSpan MinChatterPause = TimeSpan.FromSeconds(0.4);
-
     public const int Rate = 48000;
     public const string Caps = "audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved";
 
-    private AudioClip(string path, byte[] pcm, TimeSpan? maxPause = null)
+    private AudioClip(string path, byte[] pcm, PauseRange? pause = null)
     {
         Path = path;
         Pcm = pcm;
-        MaxPause = maxPause;
+        Pause = pause;
     }
 
     /// <summary>
-    /// Null: the clip loops seamlessly. Otherwise it is said once, then a random pause up to this long (starting with
-    /// one, so chattering bots do not all begin together), and again.
+    /// Null: the clip loops seamlessly. Otherwise it is said once, then a random pause in this range, and again; it
+    /// starts after a random wait of up to the longest pause, so chattering bots do not all begin together.
     /// </summary>
-    public TimeSpan? MaxPause { get; }
+    public PauseRange? Pause { get; }
 
     public string Path { get; }
 
@@ -99,23 +129,25 @@ public sealed class AudioClip
     /// clients given clips 0, 1, 2… speak one after another, like a conversation); <paramref name="together"/>, they
     /// all start at once. A pause follows each phrase.
     /// </summary>
-    public static IReadOnlyList<AudioClip> Speech(IReadOnlyList<string> phrases, SpeechMode mode = SpeechMode.InTurn)
+    public static IReadOnlyList<AudioClip> Speech(IReadOnlyList<string> phrases, SpeechMode mode = SpeechMode.InTurn,
+        PauseRange? pause = null)
     {
         if (phrases.Count == 0)
         {
             throw new ArgumentException("No phrases to speak.", nameof(phrases));
         }
         var spoken = phrases.Select((text, i) => FliteSpeech.Say(text, FliteSpeech.Voices[i % FliteSpeech.Voices.Length])).ToList();
-        return Arrange(spoken, phrases.Select(p => $"\"{p}\"").ToList(), mode);
+        return Arrange(spoken, phrases.Select(p => $"\"{p}\"").ToList(), mode, pause);
     }
 
     /// <summary>
     /// One clip per spoken line (48 kHz mono samples), every clip one cycle long. Taking turns, each line sits in its
     /// own slot of the cycle, so clients given clips 0, 1, 2… speak one after another; together, they all start at
-    /// once. A pause follows each line. Chattering, each clip is just its line, with random pauses (<see cref="MaxPause"/>).
+    /// once. A pause follows each line. Chattering, each clip is just its line, with random pauses (<paramref name="pause"/>,
+    /// by default <see cref="PauseRange.Default"/>).
     /// </summary>
     public static IReadOnlyList<AudioClip> Arrange(IReadOnlyList<short[]> spoken, IReadOnlyList<string> labels,
-        SpeechMode mode = SpeechMode.InTurn)
+        SpeechMode mode = SpeechMode.InTurn, PauseRange? pause = null)
     {
         if (spoken.Count == 0)
         {
@@ -127,7 +159,7 @@ public sealed class AudioClip
             {
                 var pcm = new byte[s.Length * 2];
                 s.AsSpan().CopyTo(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(pcm.AsSpan()));
-                return new AudioClip(labels[i], pcm, ChatterPause);
+                return new AudioClip(labels[i], pcm, pause ?? PauseRange.Default);
             }).ToList();
         }
         var together = mode == SpeechMode.Together;

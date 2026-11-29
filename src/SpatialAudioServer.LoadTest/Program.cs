@@ -186,10 +186,9 @@ public static class LoadTestProgram
         var phrases = Enumerable.Range(0, n).Select(i => SpokenPosition.Text(options.Name, i + 1, spoken[i])).ToList();
         // Speaking bots chatter (each on its own, random pauses) unless --in-turn or a -together keyword.
         SpeechMode Mode(bool together) => together ? SpeechMode.Together : options.InTurn ? SpeechMode.InTurn : SpeechMode.Chatter;
-        static string Describe(SpeechMode mode, IReadOnlyList<AudioClip> arranged) => mode switch
+        string Describe(SpeechMode mode, IReadOnlyList<AudioClip> arranged) => mode switch
         {
-            SpeechMode.Chatter => $"chattering (each on its own, {AudioClip.MinChatterPause.TotalSeconds:0.#}-" +
-                $"{AudioClip.ChatterPause.TotalSeconds:0} s pauses)",
+            SpeechMode.Chatter => $"chattering (each on its own, {options.Pause} pauses)",
             SpeechMode.Together => $"speaking together, a {arranged[0].Length.TotalSeconds:F1} s cycle",
             _ => $"taking turns, a {arranged[0].Length.TotalSeconds:F1} s cycle",
         };
@@ -202,7 +201,7 @@ public static class LoadTestProgram
                 var mode = Mode(keyword == "voices-together");
                 var voices = BotVoices.Load(options.VoicesDirectory);
                 var lines = Enumerable.Range(0, n).Select(i => voices.Line(i, spoken[i])).ToList();
-                var arranged = AudioClip.Arrange(lines, phrases.Select(p => $"\"{p}\"").ToList(), mode);
+                var arranged = AudioClip.Arrange(lines, phrases.Select(p => $"\"{p}\"").ToList(), mode, options.Pause);
                 clips.AddRange(arranged);
                 Console.WriteLine($"Audio: {voices.Voices.Count} voices from {voices.Directory} {Describe(mode, arranged)}, e.g. {arranged[^1].Path}");
                 continue;
@@ -211,7 +210,7 @@ public static class LoadTestProgram
             {
                 // Synthesised on the spot with libflite (Linux): robotic, but needs no voice files.
                 var mode = Mode(keyword == "flite-together");
-                var voices = AudioClip.Speech(phrases, mode);
+                var voices = AudioClip.Speech(phrases, mode, options.Pause);
                 clips.AddRange(voices);
                 Console.WriteLine($"Audio: {voices.Count} flite voices {Describe(mode, voices)}, e.g. {voices[^1].Path}");
                 continue;
@@ -575,7 +574,7 @@ public static class LoadTestProgram
         System.Uri Server, string ApiKey, int Participants, int Rooms, TimeSpan Duration, uint JitterBufferMs, bool Insecure,
         IReadOnlyList<string> Engines, int? Talkers, Guid? Room, IReadOnlyList<string> AudioFiles, double? Volume, string Name,
         bool DurationSet, bool Spatial, double Radius, TimeSpan Warmup, string? VoicesDirectory, string? Around, bool Npc,
-        int RegionSize, RandomArea? Random, int? Seed, bool InTurn)
+        int RegionSize, RandomArea? Random, int? Seed, bool InTurn, PauseRange Pause)
     {
         public const string Usage =
             "Usage: SpatialAudioServer.LoadTest --api-key KEY [--server http://host:5000] [--participants 4] [--rooms 1]\n" +
@@ -591,13 +590,14 @@ public static class LoadTestProgram
             "Room mode (listening tests): SpatialAudioServer.LoadTest --api-key KEY --room ROOM_ID [--participants 4]\n" +
             "                                   [--audio voices|file.wav[,...]] [--spatial [--radius 5] [--around X,Y,Z|NAME]] [--talkers K]\n" +
             "                                   [--volume 1.0] [--name Bot] [--duration SECONDS] [--voices DIR] [--npc]\n" +
-            "                                   [--region-size 256] [--random [SIZE]] [--seed N] [--in-turn]\n" +
+            "                                   [--region-size 256] [--random [SIZE]] [--seed N] [--in-turn] [--pause 2-30]\n" +
             "  Adds participants to an existing room (e.g. one you are in with the browser client) and keeps them there\n" +
             "  until Ctrl+C or --duration, then removes them; the room is left alone. They send a tone each, or speak:\n" +
             "  --audio voices: natural pre-rendered voices (scripts/loadtest-linux-x64/voices; --voices DIR elsewhere).\n" +
             "  Each bot says \"Hello, I am Bot 1\" (--name changes \"Bot\" for flite), and with --spatial \"at position X, Y,\n" +
-            "  Z\" (whole metres, region-local). They chatter: each repeats its line on its own, with a random pause of up\n" +
-            "  to 10 s after it; --in-turn has them take turns instead, voices-together all speak at once. flite /\n" +
+            "  Z\" (whole metres, region-local). They chatter: each repeats its line on its own, with a random pause after\n" +
+            "  it (--pause MIN-MAX seconds, default 2-30, or one value; longer pauses, fewer talking at once); --in-turn\n" +
+            "  has them take turns instead, voices-together all speak at once. flite /\n" +
             "  flite-together: the same words synthesised by libflite\n" +
             "  (Linux only, robotic). white-noise / pink-noise: steady noise across the whole spectrum, to hear\n" +
             "  filtering by distance and direction. Or loop audio files (any format GStreamer decodes; shared round-robin).\n" +
@@ -639,6 +639,7 @@ public static class LoadTestProgram
             RandomArea? random = null;
             int? seed = null;
             var inTurn = false;
+            var pause = PauseRange.Default;
             for (var i = 0; i < args.Length; i++)
             {
                 string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
@@ -673,6 +674,7 @@ public static class LoadTestProgram
                         break;
                     case "--seed": seed = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--in-turn": inTurn = true; break;
+                    case "--pause": pause = PauseRange.Parse(Value()); break;
                     case "--jitter-ms": jitter = uint.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--insecure": insecure = true; break;
                     case "--talkers": talkers = int.Parse(Value(), CultureInfo.InvariantCulture); break;
@@ -717,7 +719,7 @@ public static class LoadTestProgram
                 throw new ArgumentException("--volume must be between 0 and 10.");
             }
             return new Options(server, key, participants, rooms, duration, jitter, insecure, engines, talkers, room, audio, volume, name,
-                durationSet, spatial, radius, warmup, voices, around, npc, regionSize, random, seed, inTurn);
+                durationSet, spatial, radius, warmup, voices, around, npc, regionSize, random, seed, inTurn, pause);
         }
     }
 }
