@@ -420,6 +420,14 @@ public sealed class FakeClient : IDisposable
     /// queued, so this thread runs at the rate the send path consumes. clocksync makes that real time explicitly
     /// (measured: the send path already paces without it, but that depends on webrtcbin internals).
     /// </summary>
+    /// <summary>
+    /// Says <paramref name="clip"/> instead from the end of the line being said (a chattering bot whose position
+    /// changed). Any thread.
+    /// </summary>
+    public void ReplaceClip(AudioClip clip) => Volatile.Write(ref _nextClip, clip);
+
+    private AudioClip? _nextClip;
+
     private void PumpClip(AppSrc appsrc, AudioClip clip, int offset)
     {
         const int chunkBytes = AudioClip.Rate / 50 * 2;
@@ -453,6 +461,11 @@ public sealed class FakeClient : IDisposable
                     position = (position + n) % pcm.Length;
                     if (position == 0)
                     {
+                        if (Interlocked.Exchange(ref _nextClip, null) is { } next)
+                        {
+                            clip = next;
+                            pcm = clip.Pcm;
+                        }
                         silence = Pause();
                     }
                 }

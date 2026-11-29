@@ -133,8 +133,9 @@ R=1806b6ef-...                              # room ID: shown under the room name
    front and behind both sound centred.
 
 **Scattering bots.** `--random` (implies `--spatial`) puts the bots anywhere in the room's region instead of on
-rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs settle onto the
-ground themselves. `--random SIZE` keeps them in a SIZE m square round the centre (`--around`, else the middle of the region),
+rings, each facing a random way, at the centre's height (`--around`'s avatar, or 0). In-world NPCs (`--npc`) are stood on the
+ground by the OpenSim module (mesh ground too), and the bots follow: every 3 s the load tool reads where the server
+has them (also after a push or a script moves an NPC), and a chattering bot says its new position from its next line. `--random SIZE` keeps them in a SIZE m square round the centre (`--around`, else the middle of the region),
 clipped to the region. Bots stay
 1 m inside the region's edges. Each run prints its seed; `--seed N` repeats a layout.
 

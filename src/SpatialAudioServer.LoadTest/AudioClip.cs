@@ -130,13 +130,13 @@ public sealed class AudioClip
     /// all start at once. A pause follows each phrase.
     /// </summary>
     public static IReadOnlyList<AudioClip> Speech(IReadOnlyList<string> phrases, SpeechMode mode = SpeechMode.InTurn,
-        PauseRange? pause = null)
+        PauseRange? pause = null, int firstVoice = 0)
     {
         if (phrases.Count == 0)
         {
             throw new ArgumentException("No phrases to speak.", nameof(phrases));
         }
-        var spoken = phrases.Select((text, i) => FliteSpeech.Say(text, FliteSpeech.Voices[i % FliteSpeech.Voices.Length])).ToList();
+        var spoken = phrases.Select((text, i) => FliteSpeech.Say(text, FliteSpeech.Voices[(firstVoice + i) % FliteSpeech.Voices.Length])).ToList();
         return Arrange(spoken, phrases.Select(p => $"\"{p}\"").ToList(), mode, pause);
     }
 
