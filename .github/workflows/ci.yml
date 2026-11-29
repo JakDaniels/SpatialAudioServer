@@ -22,8 +22,8 @@ permissions:
 
 env:
   # The acousticmultimixer plugin (the acoustic engine), as the Windows installers carry it (packages.yml).
-  ACOUSTICMULTIMIXER_VERSION: '0.3.0'
-  ACOUSTICMULTIMIXER_DEB_SHA256: cf270963af62629e1beef8570cf8d534b23a0bbd55aa93787d278a2834d37bfe
+  ACOUSTICMULTIMIXER_VERSION: '0.4.0'
+  ACOUSTICMULTIMIXER_DEB_SHA256: 478c7bc340769254b6e2d1ef74775dd6fdfb13a769b5cf4578dda07f1be8a752
 
 jobs:
   test:
