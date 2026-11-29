@@ -10,16 +10,41 @@ namespace SpatialAudioServer.LoadTest;
 /// An audio file decoded once to 48 kHz mono S16LE in memory, for fake clients to loop instead of a tone.
 /// Several clients share one clip, each starting at its own offset so they don't speak in unison.
 /// </summary>
+/// <summary>How speaking bots' lines are arranged.</summary>
+public enum SpeechMode
+{
+    /// <summary>Each bot repeats its line on its own, a random pause (up to <see cref="AudioClip.ChatterPause"/>) after
+    /// each: a room of people chattering.</summary>
+    Chatter,
+
+    /// <summary>One after another, in a fixed cycle (<c>--in-turn</c>).</summary>
+    InTurn,
+
+    /// <summary>All at once, in a fixed cycle (<c>voices-together</c>, <c>flite-together</c>).</summary>
+    Together,
+}
+
 public sealed class AudioClip
 {
+    /// <summary>The longest pause after a chattering bot's line; the shortest is <see cref="MinChatterPause"/>.</summary>
+    public static readonly TimeSpan ChatterPause = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan MinChatterPause = TimeSpan.FromSeconds(0.4);
+
     public const int Rate = 48000;
     public const string Caps = "audio/x-raw,format=S16LE,rate=48000,channels=1,layout=interleaved";
 
-    private AudioClip(string path, byte[] pcm)
+    private AudioClip(string path, byte[] pcm, TimeSpan? maxPause = null)
     {
         Path = path;
         Pcm = pcm;
+        MaxPause = maxPause;
     }
+
+    /// <summary>
+    /// Null: the clip loops seamlessly. Otherwise it is said once, then a random pause up to this long (starting with
+    /// one, so chattering bots do not all begin together), and again.
+    /// </summary>
+    public TimeSpan? MaxPause { get; }
 
     public string Path { get; }
 
@@ -74,27 +99,38 @@ public sealed class AudioClip
     /// clients given clips 0, 1, 2… speak one after another, like a conversation); <paramref name="together"/>, they
     /// all start at once. A pause follows each phrase.
     /// </summary>
-    public static IReadOnlyList<AudioClip> Speech(IReadOnlyList<string> phrases, bool together = false)
+    public static IReadOnlyList<AudioClip> Speech(IReadOnlyList<string> phrases, SpeechMode mode = SpeechMode.InTurn)
     {
         if (phrases.Count == 0)
         {
             throw new ArgumentException("No phrases to speak.", nameof(phrases));
         }
         var spoken = phrases.Select((text, i) => FliteSpeech.Say(text, FliteSpeech.Voices[i % FliteSpeech.Voices.Length])).ToList();
-        return Arrange(spoken, phrases.Select(p => $"\"{p}\"").ToList(), together);
+        return Arrange(spoken, phrases.Select(p => $"\"{p}\"").ToList(), mode);
     }
 
     /// <summary>
     /// One clip per spoken line (48 kHz mono samples), every clip one cycle long. Taking turns, each line sits in its
-    /// own slot of the cycle, so clients given clips 0, 1, 2… speak one after another; <paramref name="together"/>, they
-    /// all start at once. A pause follows each line.
+    /// own slot of the cycle, so clients given clips 0, 1, 2… speak one after another; together, they all start at
+    /// once. A pause follows each line. Chattering, each clip is just its line, with random pauses (<see cref="MaxPause"/>).
     /// </summary>
-    public static IReadOnlyList<AudioClip> Arrange(IReadOnlyList<short[]> spoken, IReadOnlyList<string> labels, bool together = false)
+    public static IReadOnlyList<AudioClip> Arrange(IReadOnlyList<short[]> spoken, IReadOnlyList<string> labels,
+        SpeechMode mode = SpeechMode.InTurn)
     {
         if (spoken.Count == 0)
         {
             throw new ArgumentException("Nothing to speak.", nameof(spoken));
         }
+        if (mode == SpeechMode.Chatter)
+        {
+            return spoken.Select((s, i) =>
+            {
+                var pcm = new byte[s.Length * 2];
+                s.AsSpan().CopyTo(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(pcm.AsSpan()));
+                return new AudioClip(labels[i], pcm, ChatterPause);
+            }).ToList();
+        }
+        var together = mode == SpeechMode.Together;
         var gap = Rate * 4 / 10; // 0.4 s after each line
         var cycle = together ? spoken.Max(s => s.Length) + gap : spoken.Sum(s => s.Length + gap);
         var clips = new List<AudioClip>();

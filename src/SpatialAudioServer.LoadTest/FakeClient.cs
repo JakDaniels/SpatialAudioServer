@@ -158,10 +158,31 @@ public sealed class FakeClient : IDisposable
         {
             return;
         }
+        // webrtcbin's own elements: every wrapper is disposed here, not left to the garbage collector (#33).
         using var iterator = bin.IterateRecurse();
-        foreach (var sink in iterator.Items<Element>().Where(e => e.GetFactory()?.Name == "nicesink"))
+        var inner = iterator.Items<Element>().ToList();
+        try
         {
-            sink.GetStaticPad("sink")?.AddProbe(PadProbeType.Buffer | PadProbeType.BufferList, (_, _) => PadProbeReturn.Drop);
+            static string? FactoryName(Element element)
+            {
+                using var factory = element.GetFactory();
+                return factory?.Name;
+            }
+            foreach (var sink in inner.Where(e => FactoryName(e) == "nicesink"))
+            {
+                using var sinkPad = sink.GetStaticPad("sink");
+                if (sinkPad is not null)
+                {
+                    NativeProbes.AddDropProbe(sinkPad, PadProbeType.Buffer | PadProbeType.BufferList);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var element in inner)
+            {
+                element.Dispose();
+            }
         }
     }
 
@@ -405,6 +426,13 @@ public sealed class FakeClient : IDisposable
         var chunk = new byte[chunkBytes];
         var pcm = clip.Pcm;
         var position = (offset & ~1) % pcm.Length;
+        // A chattering clip: said once, then a random pause (starting with one), and again.
+        var random = new Random();
+        int Pause() => clip.MaxPause is { } max
+            ? (int)(AudioClip.Rate * (AudioClip.MinChatterPause.TotalSeconds
+                + random.NextDouble() * (max - AudioClip.MinChatterPause).TotalSeconds)) * 2
+            : 0;
+        var silence = clip.MaxPause is { } first ? (int)(AudioClip.Rate * random.NextDouble() * first.TotalSeconds) * 2 : 0;
         long ms = 0;
         try
         {
@@ -412,10 +440,22 @@ public sealed class FakeClient : IDisposable
             {
                 for (var filled = 0; filled < chunkBytes;)
                 {
+                    if (silence > 0)
+                    {
+                        var quiet = Math.Min(chunkBytes - filled, silence);
+                        chunk.AsSpan(filled, quiet).Clear();
+                        filled += quiet;
+                        silence -= quiet;
+                        continue;
+                    }
                     var n = Math.Min(chunkBytes - filled, pcm.Length - position);
                     pcm.AsSpan(position, n).CopyTo(chunk.AsSpan(filled));
                     filled += n;
                     position = (position + n) % pcm.Length;
+                    if (position == 0)
+                    {
+                        silence = Pause();
+                    }
                 }
                 var buffer = Gst.Buffer.NewMemdup(chunk);
                 buffer.SetPts(ClockTime.FromMilliseconds(ms));
@@ -443,16 +483,11 @@ public sealed class FakeClient : IDisposable
             "queue ! rtpopusdepay ! opusdec ! audioconvert ! audio/x-raw,format=S16LE,rate=48000,channels=2 ! fakesink name=out sync=false",
             ghostUnlinkedPads: true);
         _pipeline.Add(receive);
-        receive.GetByName("out")!.GetStaticPad("sink")!.AddProbe(PadProbeType.Buffer, (_, info) =>
+        // Raw, not through the binding: a probe on every buffer must not look wrappers up (NativeProbes, #33).
+        NativeProbes.AddDataProbe(receive.GetByName("out")!.GetStaticPad("sink")!, data =>
         {
-            using var buffer = info.GetBuffer();
-            if (buffer is not null)
-            {
-                using var map = buffer.Map(MapFlags.Read);
-                Meter.Add(MemoryMarshal.Cast<byte, short>(map.Span), channels: 2);
-                Volatile.Write(ref _lastAudio, Environment.TickCount64);
-            }
-            return PadProbeReturn.Ok;
+            Meter.Add(MemoryMarshal.Cast<byte, short>(data), channels: 2);
+            Volatile.Write(ref _lastAudio, Environment.TickCount64);
         });
         receive.SyncStateWithParent();
         pad.Link(receive.GetStaticPad("sink")!);

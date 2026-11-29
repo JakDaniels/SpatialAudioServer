@@ -162,7 +162,9 @@ public abstract class MixChangeSuite<TEngine>() : MediaTestBase(TEngine.Name) wh
         // Native (GStreamer/GLib and our worker/bus) threads must come back near the baseline. GStreamer's task pool
         // and GLib's thread pool keep a few idle workers (which keep their last task's name, e.g. "queue93:src"),
         // so a handful is expected; a per-join leak shows as +10 or more over 10 joins (UPnP did: +20).
-        // .NET thread-pool workers are excluded: that pool grows on its own.
+        // .NET thread-pool workers are excluded: that pool grows on its own. So are the fake clients' own webrtcbin
+        // threads ("webrtc:…"; the server's are "webrtc-<id>…"): on GStreamer 1.24 each departed client keeps its ICE
+        // thread, as something in the test harness still holds its webrtcbin's pads (#33), which is not the server's.
         // A full collection first: an object released only when the collector takes its last managed wrapper is
         // a delay, not a leak (GStreamer 1.24 keeps a connection's ICE thread until its ICE object is finalised).
         GC.Collect();
@@ -170,7 +172,8 @@ public abstract class MixChangeSuite<TEngine>() : MediaTestBase(TEngine.Name) wh
         GC.Collect();
         await Task.Delay(1000);
         var after = ThreadNames();
-        var grown = after.Where(kv => !kv.Key.StartsWith(".NET", StringComparison.Ordinal))
+        var grown = after.Where(kv => !kv.Key.StartsWith(".NET", StringComparison.Ordinal)
+                && !kv.Key.StartsWith("webrtc:", StringComparison.Ordinal))
             .Select(kv => (kv.Key, Delta: kv.Value - baseline.GetValueOrDefault(kv.Key)))
             .Where(x => x.Delta > 0).ToList();
         Assert.True(grown.Sum(x => x.Delta) < 10,

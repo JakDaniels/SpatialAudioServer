@@ -72,9 +72,17 @@ internal static partial class PipelineGraphReader
         var roomShort = roomId.ToString("N")[..8];
         var elements = new List<GraphElement>();
         var links = new List<GraphLink>();
-        foreach (var element in Children(pipeline))
+        var inner = new Inner();
+        try
         {
-            Walk(element, null, shortIds, roomShort, expand, elements, links);
+            foreach (var element in Children(pipeline))
+            {
+                Walk(element, null, shortIds, roomShort, expand, elements, links, inner);
+            }
+        }
+        finally
+        {
+            inner.Dispose();
         }
         // Links whose other end is not listed (inside a bin that was not expanded) are left out.
         var listed = elements.Select(e => e.Path).ToHashSet();
@@ -84,7 +92,8 @@ internal static partial class PipelineGraphReader
 
     public static GraphElementDetails? Details(Pipeline pipeline, string path)
     {
-        if (Find(pipeline, path) is not { } element)
+        using var inner = new Inner();
+        if (Find(pipeline, path, inner) is not { } element)
         {
             return null;
         }
@@ -136,13 +145,16 @@ internal static partial class PipelineGraphReader
     }
 
     private static void Walk(Element element, string? parent, IReadOnlyDictionary<string, Guid> shortIds, string roomShort,
-        IReadOnlySet<string> expand, List<GraphElement> elements, List<GraphLink> links)
+        IReadOnlySet<string> expand, List<GraphElement> elements, List<GraphLink> links, Inner inner)
     {
         var name = element.Name ?? "?";
         var path = parent is null ? name : $"{parent}/{name}";
-        var children = element is Bin bin ? Children(bin) : [];
+        var children = element is Bin bin ? inner.AddAll(Children(bin)) : [];
         var pads = new List<GraphPad>();
-        foreach (var pad in Pads(element))
+        // Inside a bin everything is the bin's own (webrtcbin's DTLS elements, say), so its wrappers are disposed after
+        // the walk; a top-level element's pads may be ones the engines hold, so they are left alone.
+        var elementPads = parent is null ? Pads(element) : inner.AddAll(Pads(element));
+        foreach (var pad in elementPads)
         {
             var padName = pad.Name ?? "?";
             var direction = pad.Direction == PadDirection.Src ? "src" : "sink";
@@ -156,14 +168,20 @@ internal static partial class PipelineGraphReader
 
             if (direction == "src" && pad.GetPeer() is { } peer && peer.GetParentElement() is { } peerElement)
             {
+                if (parent is not null)
+                {
+                    inner.Add(peer);
+                }
                 // The peer is in the same bin as this element (or, for a bin's ghost src pad, in the bin's parent).
                 var peerParent = parent;
                 links.Add(new GraphLink($"{path}:{padName}", $"{Join(peerParent, peerElement.Name)}:{peer.Name}"));
             }
             // A ghost pad's link into the bin: ghost sink → inner pad, inner pad → ghost src.
-            if (ghost?.GetTarget() is { } target && target.GetParentElement() is { } inner)
+            if (ghost?.GetTarget() is { } target && target.GetParentElement() is { } innerElement)
             {
-                var innerPad = $"{path}/{inner.Name}:{target.Name}";
+                inner.Add(target);
+                inner.Add(innerElement);
+                var innerPad = $"{path}/{innerElement.Name}:{target.Name}";
                 links.Add(direction == "sink"
                     ? new GraphLink($"{path}:{padName}", innerPad)
                     : new GraphLink(innerPad, $"{path}:{padName}"));
@@ -193,7 +211,7 @@ internal static partial class PipelineGraphReader
         {
             foreach (var child in children)
             {
-                Walk(child, path, shortIds, roomShort, expand, elements, links);
+                Walk(child, path, shortIds, roomShort, expand, elements, links, inner);
             }
         }
     }
@@ -202,18 +220,50 @@ internal static partial class PipelineGraphReader
 
     private static string ElementOf(string padPath) => padPath[..padPath.LastIndexOf(':')];
 
-    private static Element? Find(Bin root, string path)
+    private static Element? Find(Bin root, string path, Inner inner)
     {
         Element? current = root;
         foreach (var name in path.Split('/'))
         {
-            current = current is Bin bin ? Children(bin).FirstOrDefault(e => e.Name == name) : null;
+            var children = current is Bin bin ? Children(bin) : [];
+            if (current != root)
+            {
+                inner.AddAll(children);
+            }
+            current = children.FirstOrDefault(e => e.Name == name);
             if (current is null)
             {
                 return null;
             }
         }
         return current;
+    }
+
+    /// <summary>
+    /// Wrappers of objects inside a bin, disposed once the graph is read: left to the garbage collector, a wrapper of
+    /// one of webrtcbin's elements released it after the connection had gone, and finalising a DTLS element then
+    /// crashed (#33). Nothing else holds wrappers of a bin's insides; top-level elements and their pads are not added.
+    /// </summary>
+    private sealed class Inner : IDisposable
+    {
+        private readonly List<IDisposable> _objects = [];
+
+        public void Add(IDisposable o) => _objects.Add(o);
+
+        public IReadOnlyList<T> AddAll<T>(IReadOnlyList<T> objects) where T : IDisposable
+        {
+            _objects.AddRange(objects.Cast<IDisposable>());
+            return objects;
+        }
+
+        public void Dispose()
+        {
+            foreach (var o in _objects)
+            {
+                o.Dispose();
+            }
+            _objects.Clear();
+        }
     }
 
     private static IReadOnlyList<Element> Children(Bin bin)

@@ -363,23 +363,46 @@ internal sealed class RoomPipeline : IDisposable
     /// microphone, or muted with no input device) sends no RTP at all, but keeps reporting what it receives; one that
     /// has vanished sends nothing. True once the transport was found.
     /// </summary>
+    /// <summary>An element's factory name, disposing the factory's wrapper.</summary>
+    internal static string? FactoryName(Element element)
+    {
+        using var factory = element.GetFactory();
+        return factory?.Name;
+    }
+
     private static bool WatchTransport(WebRtcBin rtc, Endpoint endpoint)
     {
         if (rtc.Element is not Bin bin)
         {
             return false;
         }
+        // Every wrapper made here is disposed before returning: these are webrtcbin's own elements (DTLS ones among
+        // them), and a wrapper left to the garbage collector would release its element after webrtcbin and the rest of
+        // the connection had gone, and finalising a DTLS element then crashed (#33).
         using var iterator = bin.IterateRecurse();
-        var sources = iterator.Items<Element>().Where(e => e.GetFactory()?.Name == "nicesrc").ToList();
-        foreach (var source in sources)
+        var inner = iterator.Items<Element>().ToList();
+        var found = 0;
+        try
         {
-            source.GetStaticPad("src")?.AddProbe(PadProbeType.Buffer | PadProbeType.BufferList, (_, _) =>
+            foreach (var source in inner.Where(e => FactoryName(e) == "nicesrc"))
             {
-                Volatile.Write(ref endpoint.LastInbound, Environment.TickCount64);
-                return PadProbeReturn.Ok;
-            });
+                using var src = source.GetStaticPad("src");
+                if (src is not null)
+                {
+                    NativeProbes.AddActivityProbe(src, PadProbeType.Buffer | PadProbeType.BufferList,
+                        () => Volatile.Write(ref endpoint.LastInbound, Environment.TickCount64));
+                    found++;
+                }
+            }
         }
-        return sources.Count > 0;
+        finally
+        {
+            foreach (var element in inner)
+            {
+                element.Dispose();
+            }
+        }
+        return found > 0;
     }
 
     /// <summary>Streaming thread: hands the participant's incoming audio to the engine.</summary>
@@ -392,11 +415,7 @@ internal sealed class RoomPipeline : IDisposable
                 return;
             }
             endpoint.SourceAttached = true;
-            pad.AddProbe(PadProbeType.Buffer, (_, _) =>
-            {
-                Volatile.Write(ref endpoint.LastInbound, Environment.TickCount64);
-                return PadProbeReturn.Ok;
-            });
+            NativeProbes.AddActivityProbe(pad, PadProbeType.Buffer, () => Volatile.Write(ref endpoint.LastInbound, Environment.TickCount64));
             _engine.AttachSource(p.Id, pad);
         }
         _log.LogInformation("Room {RoomId}: participant {ParticipantId} audio is arriving", RoomId, p.Id);

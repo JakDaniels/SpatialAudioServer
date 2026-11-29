@@ -27,6 +27,10 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
     ];
 
     private readonly Lock _lock = new();
+    private Thread? _releaser;
+
+    /// <summary>How often the binding's pending releases are run on <see cref="_releaser"/>.</summary>
+    internal static readonly TimeSpan ReleaseInterval = TimeSpan.FromMilliseconds(20);
 
     public GstStatus Status { get; private set; } = new(false, false, null, [], null);
 
@@ -50,6 +54,7 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
                 GstSdp.Initialize();
                 GstWebRTC.Initialize();
                 ExceptionTrap.UnhandledException += ex => log.LogError(ex, "Unhandled exception in a GStreamer callback");
+                StartReleaser();
 
                 var missing = RequiredElements.Where(e => ElementFactory.Find(e) is null).ToList();
                 Engines.MixEngines.CheckElements(e => ElementFactory.Find(e) is not null);
@@ -67,5 +72,34 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
             }
             return Status;
         }
+    }
+
+    /// <summary>
+    /// GstSharp.Net does not release a native object when the garbage collector takes its wrapper: it queues the
+    /// release and runs the queue on whichever thread next looks a wrapper up. Pad probes do that on every buffer, on
+    /// GStreamer's streaming threads, so the last unref of a departed connection's WebRTC and DTLS objects often ran
+    /// inside another connection's probe, finalising them (their signal handlers, their ICE thread) from a streaming
+    /// thread; on GStreamer 1.24 that crashed (#33). This thread runs the queue every <see cref="ReleaseInterval"/>,
+    /// so it is nearly always empty by the time a streaming thread looks.
+    /// </summary>
+    private void StartReleaser()
+    {
+        _releaser = new Thread(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    GstSharp.DrainPendingReleases();
+                }
+                catch (Exception ex)
+                {
+                    log.LogError(ex, "Running GStreamer releases failed");
+                }
+                Thread.Sleep(ReleaseInterval);
+            }
+        })
+        { IsBackground = true, Name = "gst-releases" };
+        _releaser.Start();
     }
 }

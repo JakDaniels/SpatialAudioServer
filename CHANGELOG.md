@@ -4,6 +4,15 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: a departed participant's WebRTC objects are now released while its connection is still up, fixing a crash after people left (seen on GStreamer 1.24); per-buffer probes no longer go through the GStreamer binding.
+- Load tool: speaking bots now chatter by default, each repeating its line with a random pause of up to 10 s, like a room of people talking; `--in-turn` keeps the old turn-taking.
+- Server: the admin page has a Metadata button that shows the selected room's metadata in a popup, to read and copy it without the live updates getting in the way.
+- Load tool: `--random [SIZE]` places room-mode bots at random, facing any way, anywhere in the region or in a SIZE m square round `--around` (else the middle of the region); `--seed N` repeats a layout.
+- Load tool: speaking bots now say "Hello, I am, Bot 3 at position 1 2 8. 6 4. 2 2." (region-local whole metres, digit by digit; `--region-size` for rooms that do not say their region) instead of their direction and distance.
+- Server: the admin page has a Copy UUID button for the selected room, as the live updates made the id hard to select; copying (also of invite links) now works over plain HTTP too.
+
+## 0.5.0 (2026-11-27)
+
 - Server: every acoustic value of an `acoustic` room (reflections, reverb, room size and materials, distance curve)
   can be set and changed live through the API (`acousticParameters`, `GET /api/rooms/{id}/acoustics`) and an
   Acoustics panel in the admin UI, so rooms can be tuned while people talk.

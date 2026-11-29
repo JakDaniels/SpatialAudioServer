@@ -32,10 +32,37 @@ public sealed class BotLayoutTests
     }
 
     [Fact]
-    public void Each_bot_describes_its_compass_point_relative_to_a_listener_facing_east()
+    public void Random_bots_stand_inside_the_region_with_a_margin_at_the_centre_s_height()
     {
-        Assert.Equal("East, in front of you", BotLayout.Spoken(0));
-        Assert.Equal("North-west, behind, to your left", BotLayout.Spoken(3));
-        Assert.Equal("South, on your right", BotLayout.Spoken(6));
+        var region = new RoomRegion(256000, 256000, 512, 512);
+        var area = RandomLayout.Area(new Rooms.Vec3(256100, 256100, 23), region, regionSize: 256, size: null);
+
+        Assert.Equal((256001, 256001, 256511, 256511), area);
+        var places = RandomLayout.Places(32, new Random(7), area, z: 23);
+        Assert.All(places, p =>
+        {
+            Assert.InRange(p.Position.X, area.MinX, area.MaxX);
+            Assert.InRange(p.Position.Y, area.MinY, area.MaxY);
+            Assert.Equal(23, p.Position.Z);
+            Assert.InRange(p.Facing, 0, 360);
+        });
+        Assert.Equal(places, RandomLayout.Places(32, new Random(7), area, z: 23)); // a seed repeats the layout
+    }
+
+    [Fact]
+    public void A_random_square_round_the_centre_is_kept_inside_the_region()
+    {
+        // No region in the room: the 256 m square holding the centre; a 40 m square 10 m from its west edge is clipped.
+        var area = RandomLayout.Area(new Rooms.Vec3(256010, 256128, 22), region: null, regionSize: 256, size: 40);
+
+        Assert.Equal((256001, 256108, 256030, 256148), area);
+    }
+
+    [Fact]
+    public void A_random_bot_s_facing_is_a_turn_about_the_vertical()
+    {
+        var north = new RandomPlace(new Rooms.Vec3(0, 0, 0), 90).Orientation;
+
+        Assert.Equal(new Rooms.Quat(0, 0, Math.Round(Math.Sqrt(0.5), 6), Math.Round(Math.Sqrt(0.5), 6)), north);
     }
 }
