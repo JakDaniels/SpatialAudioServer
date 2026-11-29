@@ -4,7 +4,11 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: an acoustic room that does not set its air absorption gets the room's own (0.6 dB/m outdoors, 0.15 in a room; needs acousticmultimixer 0.4.0), and the admin page shows the value in effect.
+## 0.6.2 (2026-11-29)
+
 - Load tool: in an OpenSim region's room each bot joins the room a viewer standing there would be in (its parcel's, or the region's; none where voice is off), from the parcel maps the region module publishes, and moves room when it is moved across a parcel border; `--one-room` keeps them all in the given room.
+
 ## 0.6.1 (2026-11-29)
 
 - Server: `GET /signal/{id}/pose` gives a participant its own position as the server has it, and the web client shows it (region-local in OpenSim rooms), updated every 3 s, so it follows its in-world NPC.

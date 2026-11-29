@@ -203,6 +203,21 @@ public sealed class AcousticParametersMediaTests() : MediaTestBase(AcousticEngin
         Assert.Equal(10.0, (double)values["roomWidth"]!);
     }
 
+    [SkippableFact]
+    public async Task Unset_air_absorption_is_the_room_s_own()
+    {
+        var room = await CreateRoomAsync(spatial: true);
+        var values = await ValuesAsync(room.Id);
+        Skip.If(values is null, "The acousticmultimixer plugin is not installed.");
+        Assert.Equal(0.6, (double)values["airAbsorption"]!); // outdoors
+
+        (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}", new { acoustics = "hall" })).EnsureSuccessStatusCode();
+        Assert.Equal(0.15, (double)(await ValuesAsync(room.Id))!["airAbsorption"]!); // indoors
+        (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}",
+            JsonNode.Parse("""{ "acousticParameters": { "airAbsorption": 0.7 } }"""))).EnsureSuccessStatusCode();
+        Assert.Equal(0.7, (double)(await ValuesAsync(room.Id))!["airAbsorption"]!); // set: whatever the room
+    }
+
     private async Task<JsonObject?> ValuesAsync(Guid roomId) =>
         (await Api.GetFromJsonAsync<JsonObject>($"/api/rooms/{roomId}/acoustics"))!["values"] as JsonObject;
 

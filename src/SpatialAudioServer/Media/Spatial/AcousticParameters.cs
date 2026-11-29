@@ -71,7 +71,7 @@ public static class AcousticParameters
             "Closer than this a voice's room sound is turned down, so it stands out (0 = never)", Max: 1000, SliderMax: 10, Step: 0.1),
         new("directionModel", "direction-model", Distance, AcousticKind.Choice, "",
             "pan: a stereo pan; head: the far ear hears later, quieter and duller", Choices: ["pan", "head"]),
-        new("airAbsorption", "air-absorption", Distance, AcousticKind.Number, "dB/m", "Treble lost with distance, at 8 kHz (air: about 0.1)",
+        new("airAbsorption", "air-absorption", Distance, AcousticKind.Number, "dB/m", "Treble lost with distance, at 8 kHz (air: about 0.1; unset: the room's own, 0.6 outdoors, 0.15 in a room)",
             Max: 10, SliderMax: 1, Step: 0.01),
         new("rearShadow", "rear-shadow", Distance, AcousticKind.Number, "Hz", "Head model: treble cut for a voice straight behind (0 = none)",
             Max: 20000, SliderMax: 20000, Step: 100),
@@ -240,7 +240,7 @@ public static class AcousticParameters
         "taper" => Text(curve?.Taper ?? 0.75),
         "nearDistance" => Text(curve?.NearDistance ?? 2),
         "directionModel" => "head",
-        "airAbsorption" => "0.1",
+        "airAbsorption" => "-1", // the room's own (acousticmultimixer 0.4.0): 0.6 outdoors, 0.15 in a room
         "rearShadow" => "4000",
         "reverbLevel" => "0",
         "roomWidth" or "roomDepth" or "roomHeight" => "0",
