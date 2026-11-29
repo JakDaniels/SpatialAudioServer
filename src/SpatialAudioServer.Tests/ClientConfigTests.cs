@@ -57,6 +57,36 @@ public sealed class ClientConfigTests : IDisposable
     }
 
     [Fact]
+    public async Task A_participant_reads_where_the_server_has_it_and_its_room_s_region()
+    {
+        using var server = new ServerFactory(_dir.File("pose.db"));
+        var api = server.CreateAuthedClient();
+        var room = await (await api.PostAsJsonAsync("/api/rooms", new
+        {
+            name = "Region", spatial = true, metadata = new { region = new { x = 256000, y = 256000, sizeX = 512, sizeY = 512 } },
+        })).Read<RoomSnapshot>();
+        var join = await (await api.PostAsJsonAsync($"/api/rooms/{room.Id}/participants",
+            new { displayName = "p", position = new { x = 256010, y = 256020, z = 0 } })).Read<JoinResponse>();
+        var client = server.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", join.JoinToken);
+
+        var pose = await client.GetFromJsonAsync<OwnPose>($"/signal/{join.ParticipantId}/pose", Json.Options);
+        Assert.Equal(new Vec3(256010, 256020, 0), pose!.Position);
+        Assert.Equal(512, (double)pose.Region!["sizeX"]!);
+
+        // The region module stands its NPC on the ground (the poses endpoint, by participant id): the client sees it.
+        Assert.True((await api.PostAsJsonAsync($"/api/rooms/{room.Id}/poses", new
+        {
+            poses = new[] { new { participantId = join.ParticipantId, position = new { x = 256010, y = 256020, z = 22.9 } } },
+        })).IsSuccessStatusCode);
+        pose = await client.GetFromJsonAsync<OwnPose>($"/signal/{join.ParticipantId}/pose", Json.Options);
+        Assert.Equal(22.9, pose!.Position!.Z);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "nope");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/signal/{join.ParticipantId}/pose")).StatusCode);
+    }
+
+    [Fact]
     public async Task Config_gives_the_ice_servers_without_using_up_the_join_token()
     {
         using var server = new ServerFactory(_dir.File("server.db"), new Dictionary<string, string?>

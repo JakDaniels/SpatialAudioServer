@@ -671,7 +671,10 @@ tested without GStreamer.
        `{listenerOrientation}` with the session token (403 when the room forbids it or for any position, 429 above
        20 updates/s); `/signal/{pid}/config` reports `spatial` and `clientPose`. The test client's Facing slider uses
        it, so invited guests can turn; invites into spatial rooms place the guest at the centre facing east. The admin
-       UI shows each participant's facing.
+       UI shows each participant's facing. `GET /signal/{pid}/pose` (join or session token, 2026-11-29) gives the
+       participant's pose as the server has it, and the room's `region` metadata: the test client polls it every 3 s
+       in spatial rooms and shows its position region-local, so it sees where its in-world NPC was stood on the
+       ground, pushed or moved by a script.
      - **Decided and done (2026-11-14): `clientPose: tethered`**, which the OpenSim module asks for when it creates
        region and parcel rooms. The viewer's SLData `sp/sh/lp/lh` (cm, quaternion ×100) are kept as its report
        (`clientReport` on the participant); the control API's `position` (the simulator's avatar position) stays

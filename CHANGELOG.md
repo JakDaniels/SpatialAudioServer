@@ -4,8 +4,10 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: `GET /signal/{id}/pose` gives a participant its own position as the server has it, and the web client shows it (region-local in OpenSim rooms), updated every 3 s, so it follows its in-world NPC.
 - Load tool: bots follow where the server has them (an in-world NPC stood on the ground, pushed, or moved by a script) every 3 s, and a chattering bot says its new position from its next line.
 - Load tool: `--pause MIN-MAX` sets the random pause after each chattering bot's line (default now 2-30 s, was 0.4-10 s), so a crowd of bots is not all talking at once.
+
 ## 0.6.0 (2026-11-29)
 
 - Server: a departed participant's WebRTC objects are now released while its connection is still up, fixing a crash after people left (seen on GStreamer 1.24); per-buffer probes no longer go through the GStreamer binding.
