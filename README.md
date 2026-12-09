@@ -8,12 +8,13 @@ turn round and the voices move round you. It was made to bring voice back to Sec
 running [OpenSimulator](http://opensimulator.org), and it also works from an ordinary web browser.
 
 You run it on your own computer or server (Linux or Windows). It is free and open source.
+It has NO DEPENDENCIES on any commercial service, and it does not send your voice to anyone else. It is built on [GStreamer](https://gstreamer.freedesktop.org/) (an audio and video toolkit) and [WebRTC](https://webrtc.org/) (the standard way browsers send live voice over the internet), and .NET 10. The server is designed to be easy to install and run, and to be easy to connect to from a Second Life viewer (via an Opensim plugin) or a web page. Unlike other voice solutions for virtual worlds, it does not require Janus, Murmur, or Vivox.
 
 ## What it does
 
 Picture a virtual-world region with a few dozen people in it. With SpatialAudioServer:
 
-- **Everyone can talk and listen at once**, from a Second Life viewer such as Firestorm or from a web page.
+- **Everyone can talk and listen at once**, from a Second Life viewer such as Firestorm, CoolVLViewer or from a web page.
 - **Voices come from where people stand.** Walk towards a group and their conversation gets louder and clearer; walk
   away and it fades. Voices to your left are in your left ear.
 - **Places can sound like places.** A room can be set to sound like a small room, a hall, a cave or a cathedral, with
