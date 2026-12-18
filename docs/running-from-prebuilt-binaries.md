@@ -89,6 +89,8 @@ Installs from 0.2.1 or earlier have no media range in their settings file, becau
 
 ### Upgrading and removing
 
+- **Back up first:** a new version may change the database so that the older one cannot open it (0.8.0 does):
+  see [Upgrading](../README.md#upgrading).
 - **Upgrade:** `sudo apt upgrade` / `sudo dnf upgrade` (or install a newer file). A running service is restarted;
   the settings and data are kept. If you changed `appsettings.json`, the package's new version of it is not
   installed over yours (apt asks you which to keep).
@@ -181,6 +183,8 @@ Features, or run a newer installer and select it.
 
 ### Upgrading and removing
 
+- **Back up first:** a new version may change the database so that the older one cannot open it (0.8.0 does):
+  see [Upgrading](../README.md#upgrading).
 - **Upgrade:** run the newer MSI over the installed one. It replaces the program and its GStreamer and keeps
   `C:\ProgramData\SpatialAudioServer` (settings and data) and the firewall rules.
 - **Uninstall** (Settings, Apps, or Programs and Features): removes the service, the program, its `PATH` entry and the

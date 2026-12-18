@@ -146,6 +146,26 @@ More detail: the full installation guide ([docs/running-from-prebuilt-binaries.m
 firewall, upgrades, removal, where files live), every setting ([docs/configuration.md](docs/configuration.md)), and
 running it on the internet rather than a home or office network ([docs/internet.md](docs/internet.md)).
 
+### Upgrading
+
+> [!WARNING]
+> **From 0.7.x to 0.8.x: back up the database first.** 0.8.0 changes the database the first time it starts, and 0.7.x
+> cannot open it after that: to go back you need the backup. It also deletes events older than a year from the log; to
+> keep them, set `Storage:KeepEventsFor` to `00:00:00` before you upgrade ([docs/configuration.md](docs/configuration.md)).
+
+Stop the server, copy its data folder, then upgrade. Stopping it ends the calls that are going on. On Ubuntu or Debian:
+
+```bash
+sudo systemctl stop spatialaudioserver
+sudo cp -a /var/lib/spatialaudioserver /var/lib/spatialaudioserver.backup
+sudo apt update && sudo apt install spatialaudioserver
+sudo systemctl start spatialaudioserver
+```
+
+On Fedora, use `sudo dnf upgrade spatialaudioserver` instead of the `apt` line. On Windows, stop the SpatialAudioServer
+service, copy `C:\ProgramData\SpatialAudioServer\data`, then run the new installer. The folder holds your rooms, API
+keys and history, so keep the copy somewhere private. [CHANGELOG.md](CHANGELOG.md) says what changed in each version.
+
 ### Building from source
 
 You need the .NET 10 SDK and GStreamer 1.24 or newer with its base, good and bad plugin sets and libnice (on Ubuntu,
