@@ -70,3 +70,24 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 #metadataDialog .hint { margin: 0 0 .5rem; }
 #metadataText { background: var(--code); border-radius: 6px; padding: .6rem .75rem; margin: 0; overflow: auto;
   max-height: 60vh; font-size: .82rem; white-space: pre; user-select: text; }
+
+/* The event log's filters and pages. */
+.event-filters { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin-bottom: .75rem; }
+.event-filters label, .field-like { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); min-width: 0; }
+.event-filters input:not([type=checkbox]), .event-filters select, .event-filters button, .menu summary { font-size: .88rem; padding: 0 .5rem; height: 2.1rem; line-height: 2rem; }
+.event-filters input[type=search] { width: 10rem; max-width: 100%; }
+.event-filters select { max-width: 14rem; }
+.event-filters .on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tag.filtered { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; white-space: nowrap; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: " ▾"; color: var(--muted); }
+.menu > div { position: absolute; z-index: 5; left: 0; top: calc(100% + .25rem); background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / .2); padding: .4rem .75rem; max-height: 20rem; overflow-y: auto; }
+.event-filters .menu label { flex-direction: row; align-items: center; gap: .4rem; padding: .1rem 0 .1rem 1.2rem; color: var(--text); white-space: nowrap; font-size: .85rem; }
+.event-filters .menu label.group { padding-left: 0; font-weight: 600; }
+.pager { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-top: .75rem; }
+.pager label { font-size: .85rem; color: var(--muted); }
+.pager select, .pager button { font-size: .88rem; padding: .3rem .5rem; }
+.pager .hint { margin: 0; font-variant-numeric: tabular-nums; }

@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the admin page's Events list can be filtered by time, room (deleted ones too), event type, participant and detail, and is shown in pages (25 events by default); `GET /api/admin/events` takes the filters and returns a page with the number of matches.
+
 ## 0.7.0 (2026-12-18)
 
 - Server: the experimental `pairchains` mix engine is gone (it needed far more CPU than the others); rooms saved with it load on the default engine, and a saved room whose engine is missing now gets the spatial default if it is spatial.

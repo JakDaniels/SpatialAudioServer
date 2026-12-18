@@ -119,6 +119,13 @@ internal static class Migrations
         """
         ALTER TABLE rooms ADD COLUMN acoustic_parameters TEXT;
         """,
+
+        // 12: the admin page filters the event log by type, room and participant.
+        """
+        CREATE INDEX ix_events_kind ON events(kind);
+        CREATE INDEX ix_events_room ON events(room_id);
+        CREATE INDEX ix_events_participant ON events(participant_id);
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

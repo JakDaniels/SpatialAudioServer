@@ -174,7 +174,7 @@ public sealed class AdminAuthTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await keyed.GetAsync("/api/rooms")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await keyed.GetAsync("/api/admin/events")).StatusCode);
         var room = await created.Read<RoomSnapshot>();
-        var events = await admin.GetFromJsonAsync<List<EventRecord>>($"/api/admin/events?room={room.Id}", Json.Options);
+        var events = (await admin.GetFromJsonAsync<EventPage>($"/api/admin/events?room={room.Id}", Json.Options))?.Events;
         Assert.Contains(events!, e => e.Kind == "room.created");
         Assert.All(events!, e => Assert.Equal(room.Id, e.RoomId));
     }

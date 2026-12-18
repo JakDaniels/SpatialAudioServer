@@ -96,14 +96,42 @@
 
     <section class="card">
       <div class="section-head">
-        <h2>Events <span class="hint" id="eventScope"></span></h2>
-        <div class="actions"><button id="olderEvents" type="button">Older</button></div>
+        <h2>Events <span class="hint" id="eventScope"></span> <span class="tag filtered" id="eventFiltered" hidden>filtered</span></h2>
       </div>
+      <form id="eventFilters" class="event-filters">
+        <label>Time <select id="eventRange">
+          <option value="">any time</option>
+          <option value="hour">last hour</option>
+          <option value="today">today</option>
+          <option value="day">last 24 hours</option>
+          <option value="week">last 7 days</option>
+          <option value="custom">from / to…</option>
+        </select></label>
+        <label data-custom hidden>From <input id="eventFrom" type="datetime-local"></label>
+        <label data-custom hidden>To <input id="eventTo" type="datetime-local" title="To the end of this minute"></label>
+        <label>Room <select id="eventRoom"></select></label>
+        <div class="field-like">Event type
+          <details id="eventKinds" class="menu"><summary id="eventKindsLabel">all types</summary><div id="eventKindList"></div></details>
+        </div>
+        <label>Participant <input id="eventParticipant" type="search" maxlength="200" placeholder="name or id"></label>
+        <label>Detail <input id="eventText" type="search" maxlength="200" placeholder="contains…"></label>
+        <button id="clearEventFilters" type="button">Clear</button>
+      </form>
       <div class="table-wrap">
         <table id="events">
           <thead><tr><th>Time</th><th>Event</th><th>Room</th><th>Participant</th><th>Detail</th></tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+      <div class="pager">
+        <label>Per page <select id="eventPageSize"><option>25</option><option>50</option><option>100</option><option>200</option></select></label>
+        <span id="eventPosition" class="hint" role="status"></span>
+        <div class="actions">
+          <button type="button" data-page="newest">Newest</button>
+          <button type="button" data-page="newer">Newer</button>
+          <button type="button" data-page="older">Older</button>
+          <button type="button" data-page="oldest">Oldest</button>
+        </div>
       </div>
     </section>
   </div>

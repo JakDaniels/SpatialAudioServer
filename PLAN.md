@@ -373,7 +373,7 @@ tested without GStreamer.
      `Admin:SessionLifetime` 8 h); `/logout`, `GET /api/admin/session`. 5 failures per address per minute → 429.
      Events `admin.login`, `admin.login-failed`. Requests with an API key use the key scheme, others the cookie;
      `/api/*` accepts either, 401 (no redirect) without.
-   - **Admin-only endpoints** (`/api/admin/…`): `events` (?room, ?before paging, ?limit), `rooms/{id}/sessions`,
+   - **Admin-only endpoints** (`/api/admin/…`): `events` (one page with the number of matches: ?room, ?from, ?to, ?kind (repeatable, a type or a group), ?participant, ?text, ?before / ?after / ?oldest, ?limit), `events/choices` (types and rooms in the log), `rooms/{id}/sessions`,
      `rooms/{id}/live` (engine counters + per participant: input level dBFS, peak-held RMS from `RoomInterleave` for
      both matrix engines; webrtcbin get-stats: packets/bytes in and out, loss, jitter, RTT,
      client-reported loss, ICE candidate types), `rooms/{id}/graph` and `rooms/{id}/graph/element` (pipeline view,

@@ -18,9 +18,16 @@ public static class AdminApi
     {
         var admin = app.MapGroup("/api/admin").RequireAuthorization(AdminAuthentication.AdminPolicy);
 
-        // Newest first. ?room= one room's events, ?before= older than that event id (paging), ?limit= 1–500.
-        admin.MapGet("/events", (ActivityLog activity, Guid? room, long? before, int? limit) =>
-            activity.RecentEvents(Math.Clamp(limit ?? 100, 1, 500), room, before));
+        // A page of the event log, newest first, with how many events match. Filters (EventFilter): ?room=, ?from= (that
+        // time or later), ?to= (before that time), ?kind= (repeatable; a type or a group such as "room"), ?participant=,
+        // ?text=. Which page: the newest, or ?before= / ?after= an event id, or ?oldest=true. ?limit= 1–500.
+        admin.MapGet("/events", (ActivityLog activity, Guid? room, DateTimeOffset? from, DateTimeOffset? to, string[]? kind,
+            string? participant, string? text, long? before, long? after, bool? oldest, int? limit) =>
+            activity.Events(new EventFilter(room, from, to, kind, participant, text),
+                new EventPosition(before, after, oldest ?? false), Math.Clamp(limit ?? 25, 1, 500)));
+
+        // The event types and rooms (deleted ones too) that the log can be filtered by.
+        admin.MapGet("/events/choices", (ActivityLog activity) => activity.FilterChoices());
 
         admin.MapGet("/rooms/{roomId:guid}/sessions", (Guid roomId, RoomManager rooms, ActivityLog activity) =>
         {
