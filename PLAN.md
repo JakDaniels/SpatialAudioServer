@@ -379,11 +379,18 @@ tested without GStreamer.
      client-reported loss, ICE candidate types), `rooms/{id}/graph` and `rooms/{id}/graph/element` (pipeline view,
      below), `rooms/{id}/graph.dot` (GStreamer's dump). get-stats is emitted on the room worker and the replies awaited off it, so a participant leaving
      meanwhile cannot free the element under the call.
-   - **UI** (`wwwroot/admin`, reuses the client's CSS): sign-in, status line (version, rooms, memory, CPU), rooms
-     table + create (engine, spatial, max) / delete, room view (participants: state, level meter, kbit/s in/out
-     from byte deltas, loss, jitter, RTT, path, position, gain; mute/unmute, kick; invite link; pipeline view and
-     .dot; session history), event log for all rooms or the selected one, with paging. Polls: room 1 s, rooms 3 s,
-     status and events 5 s. Checked in headless Chrome with speaking bots (screenshots).
+   - **UI** (`wwwroot/admin`, reuses the client's CSS; separate pages since 2026-12-18,
+     [#46](https://github.com/JakDaniels/SpatialAudioServer/issues/46)): one HTML page that swaps its content by the
+     address after `#`, with a menu on the left (folded behind a button on a narrow window). `admin.js` has the
+     sign-in, status line, menu and addresses; `lib.js` what all pages share; each page is its own module with
+     `show()` and `hide()` and refreshes only while it is shown (and not in a background browser tab):
+     - `#/rooms` (`rooms.js`, every 3 s): the table, create (engine, spatial, max), delete.
+     - `#/rooms/<id>` (`room.js`, every 1 s): people, engine, acoustics preset and who is talking, always in view above
+       the tabs; Participants (state, level, kbit/s from byte deltas, loss, jitter, RTT, path, position, gain,
+       mute, kick), `/acoustics` (`acoustics.js`) and `/history`; copy the UUID, metadata, invite link, Events,
+       pipeline view and .dot.
+     - `#/events` (`events.js`, every 5 s): filters and pages; `?room=<id>` shows one room's, leaving the filters
+       remembered in the browser as they are.
    - Tests: `AdminAuthTests` (hashing, login, throttle, logout, cookie flags, config precedence, admin ⊇ API, API
      key ≠ admin), `AdminMediaTests` (levels of talking vs silent clients, connection stats, graph endpoints).
    - **Pipeline view (2026-11-14)**, `/admin/graph.html?room=…` (the room view's "Pipeline" button):

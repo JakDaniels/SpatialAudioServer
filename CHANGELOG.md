@@ -4,6 +4,7 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the admin page has a menu and separate pages for the rooms, each room and the events, each with its own address, so Back, reload and bookmarks work. A room has tabs for its participants, acoustics and history, with who is talking now always in view above them.
 - Server: the admin page's Events list can be filtered by time, room (deleted ones too), event type, participant and detail, and is shown in pages (25 events by default); `GET /api/admin/events` takes the filters and returns a page with the number of matches.
 
 ## 0.7.0 (2026-12-18)

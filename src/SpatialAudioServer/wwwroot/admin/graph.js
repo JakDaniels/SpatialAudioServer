@@ -128,6 +128,8 @@ function showEmpty(text, signIn) {
   $("statusLine").textContent = "";
 }
 
+if (roomId) $("back").href = `./#/rooms/${encodeURIComponent(roomId)}`;
+
 // ---------------------------------------------------------------------------------------------- model
 
 /**

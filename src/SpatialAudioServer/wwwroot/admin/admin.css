@@ -3,8 +3,45 @@
 
 /* Builds on ../client/client.css (colours, cards, buttons, badges). */
 
-.admin-head { max-width: 80rem; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
-main.wide { max-width: 80rem; }
+.admin-head { max-width: 94rem; display: flex; align-items: center; gap: 1rem; }
+.admin-title { flex: 1; min-width: 0; }
+main.wide { max-width: 94rem; }
+
+/* The menu on the left, the page beside it. */
+.shell { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+#menu { position: sticky; top: 1rem; margin-top: 1rem; display: flex; flex-direction: column; gap: .15rem; }
+#menu a { padding: .45rem .75rem; border-radius: 6px; color: var(--text); text-decoration: none; }
+#menu a:hover { background: var(--code); }
+#menu a[aria-current] { background: var(--card); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--border); font-weight: 600; }
+#menuButton { display: none; font-size: 1.1rem; line-height: 1; padding: .5rem .65rem; }
+.page h2:focus { outline: none; } /* focused by the page change, not by the keyboard */
+main a:not(.button, [role=tab], #menu a) { color: var(--accent); }
+@media (max-width: 56rem) {
+  .shell { display: block; }
+  #menuButton { display: block; }
+  #menu { display: none; }
+  #menu.open { display: flex; position: absolute; z-index: 10; left: 1rem; margin-top: .5rem; top: auto; min-width: 12rem; padding: .4rem;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
+}
+
+/* One room: what it is and who is talking, then the tabs. */
+.crumb { margin: 0; font-size: .88rem; color: var(--muted); }
+#page-room h2 { font-size: 1.25rem; margin: 0; }
+#roomMeta { margin: 0; overflow-wrap: anywhere; }
+.room-actions { margin: .6rem 0; }
+.room-actions > button, .room-actions > a.button { font-size: .88rem; line-height: 1.5; padding: .3rem .6rem; }
+.strip { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .75rem 0; font-size: .9rem; }
+.strip dt { color: var(--muted); font-size: .78rem; }
+.strip dd { margin: 0; min-height: 1.9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem; }
+.strip .hint { margin: 0; }
+.strip select { font-size: .88rem; padding: .2rem .4rem; }
+.strip .talking { flex: 1 1 100%; }
+.talker { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.talker .level { width: 4rem; }
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; }
+.tabs a { padding: .45rem .9rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 .narrow { max-width: 26rem; }
 .field { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; color: var(--muted); margin: .75rem 0; }
 
@@ -27,7 +64,6 @@ th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(-
 th { color: var(--muted); font-weight: 600; font-size: .8rem; }
 td.detail { white-space: normal; word-break: break-word; }
 td.num { font-variant-numeric: tabular-nums; }
-tbody tr.selected { background: var(--code); }
 tbody tr.clickable { cursor: pointer; }
 tbody tr.clickable:hover { background: var(--code); }
 td.external, td.created { white-space: normal; }
@@ -44,15 +80,16 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .counters { color: var(--muted); font-size: .85rem; margin: .25rem 0 .5rem; }
 .warn { color: var(--warn); }
 .bad { color: var(--danger); }
-#history h3 { font-size: .95rem; margin: 1rem 0 .25rem; }
 
-/* The room's acoustics panel: one row per parameter; muted while it shows the preset's (or derived) value. */
-#acousticsPanel { margin: .25rem 0 .75rem; }
-#acousticsPanel summary { cursor: pointer; font-weight: 600; }
-#acousticsGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr)); gap: .25rem 2rem; }
+/* The room's Acoustics tab: one row per parameter; muted while it shows the preset's (or derived) value. */
+#acousticsGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: .25rem 2rem; }
 .acoustic-group h3 { font-size: .9rem; margin: .75rem 0 .25rem; }
 .acoustic-group .hint { margin: 0 0 .25rem; font-size: .78rem; }
 .acoustic-row { display: grid; grid-template-columns: 11rem minmax(9rem, 1fr) 3.8rem 1.6rem; gap: .4rem; align-items: center; font-size: .85rem; padding: .1rem 0; }
+@media (max-width: 36rem) {
+  .acoustic-row { grid-template-columns: minmax(0, 1fr) 3.8rem 1.6rem; padding: .3rem 0; } /* the name above its control */
+  .acoustic-row label { grid-column: 1 / -1; }
+}
 .acoustic-row label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acoustic-row .control { display: flex; gap: .3rem; align-items: center; min-width: 0; }
 .acoustic-row input[type=range] { flex: 1; min-width: 4rem; width: auto; padding: 0; border: 0; background: none; accent-color: var(--accent); }
