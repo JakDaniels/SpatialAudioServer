@@ -3,8 +3,46 @@
 
 /* Builds on ../client/client.css (colours, cards, buttons, badges). */
 
-.admin-head { max-width: 80rem; display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
-main.wide { max-width: 80rem; }
+.admin-head { max-width: 94rem; display: flex; align-items: center; gap: 1rem; }
+.admin-title { flex: 1; min-width: 0; }
+main.wide { max-width: 94rem; }
+
+/* The menu on the left, the page beside it. */
+.shell { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+#menu { position: sticky; top: 1rem; margin-top: 1rem; display: flex; flex-direction: column; gap: .15rem; }
+#menu a { padding: .45rem .75rem; border-radius: 6px; color: var(--text); text-decoration: none; }
+#menu a:hover { background: var(--code); }
+#menu a[aria-current] { background: var(--card); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--border); font-weight: 600; }
+#menu .theme { margin-top: .6rem; padding: .6rem .75rem 0; border-top: 1px solid var(--border); }
+#menuButton { display: none; font-size: 1.1rem; line-height: 1; padding: .5rem .65rem; }
+.page h2:focus { outline: none; } /* focused by the page change, not by the keyboard */
+main a:not(.button, [role=tab], #menu a) { color: var(--accent); }
+@media (max-width: 56rem) {
+  .shell { display: block; }
+  #menuButton { display: block; }
+  #menu { display: none; }
+  #menu.open { display: flex; position: absolute; z-index: 10; left: 1rem; margin-top: .5rem; top: auto; min-width: 12rem; padding: .4rem;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .25); }
+}
+
+/* One room: what it is and who is talking, then the tabs. */
+.crumb { margin: 0; font-size: .88rem; color: var(--muted); }
+#page-room h2 { font-size: 1.25rem; margin: 0; }
+#roomMeta { margin: 0; overflow-wrap: anywhere; }
+.room-actions { margin: .6rem 0; }
+.room-actions > button, .room-actions > a.button { font-size: .88rem; line-height: 1.5; padding: .3rem .6rem; }
+.strip { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: .75rem 0; font-size: .9rem; }
+.strip dt { color: var(--muted); font-size: .78rem; }
+.strip dd { margin: 0; min-height: 1.9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem; }
+.strip .hint { margin: 0; }
+.strip select { font-size: .88rem; padding: .2rem .4rem; }
+.strip .talking { flex: 1 1 100%; }
+.talker { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.talker .level { width: 4rem; }
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; }
+.tabs a { padding: .45rem .9rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 .narrow { max-width: 26rem; }
 .field { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; color: var(--muted); margin: .75rem 0; }
 
@@ -27,7 +65,6 @@ th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(-
 th { color: var(--muted); font-weight: 600; font-size: .8rem; }
 td.detail { white-space: normal; word-break: break-word; }
 td.num { font-variant-numeric: tabular-nums; }
-tbody tr.selected { background: var(--code); }
 tbody tr.clickable { cursor: pointer; }
 tbody tr.clickable:hover { background: var(--code); }
 td.external, td.created { white-space: normal; }
@@ -44,15 +81,16 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .counters { color: var(--muted); font-size: .85rem; margin: .25rem 0 .5rem; }
 .warn { color: var(--warn); }
 .bad { color: var(--danger); }
-#history h3 { font-size: .95rem; margin: 1rem 0 .25rem; }
 
-/* The room's acoustics panel: one row per parameter; muted while it shows the preset's (or derived) value. */
-#acousticsPanel { margin: .25rem 0 .75rem; }
-#acousticsPanel summary { cursor: pointer; font-weight: 600; }
-#acousticsGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr)); gap: .25rem 2rem; }
+/* The room's Acoustics tab: one row per parameter; muted while it shows the preset's (or derived) value. */
+#acousticsGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: .25rem 2rem; }
 .acoustic-group h3 { font-size: .9rem; margin: .75rem 0 .25rem; }
 .acoustic-group .hint { margin: 0 0 .25rem; font-size: .78rem; }
 .acoustic-row { display: grid; grid-template-columns: 11rem minmax(9rem, 1fr) 3.8rem 1.6rem; gap: .4rem; align-items: center; font-size: .85rem; padding: .1rem 0; }
+@media (max-width: 36rem) {
+  .acoustic-row { grid-template-columns: minmax(0, 1fr) 3.8rem 1.6rem; padding: .3rem 0; } /* the name above its control */
+  .acoustic-row label { grid-column: 1 / -1; }
+}
 .acoustic-row label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acoustic-row .control { display: flex; gap: .3rem; align-items: center; min-width: 0; }
 .acoustic-row input[type=range] { flex: 1; min-width: 4rem; width: auto; padding: 0; border: 0; background: none; accent-color: var(--accent); }
@@ -70,3 +108,89 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 #metadataDialog .hint { margin: 0 0 .5rem; }
 #metadataText { background: var(--code); border-radius: 6px; padding: .6rem .75rem; margin: 0; overflow: auto;
   max-height: 60vh; font-size: .82rem; white-space: pre; user-select: text; }
+
+/* The event log's filters and pages. */
+.event-filters { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin-bottom: .75rem; }
+.event-filters label, .field-like { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); min-width: 0; }
+.event-filters input:not([type=checkbox]), .event-filters select, .event-filters button, .menu summary { font-size: .88rem; padding: 0 .5rem; height: 2.1rem; line-height: 2rem; }
+.event-filters input[type=search] { width: 10rem; max-width: 100%; }
+.event-filters select { max-width: 14rem; }
+.event-filters .on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.tag.filtered { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.menu { position: relative; }
+.menu summary { list-style: none; cursor: pointer; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 6px; white-space: nowrap; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: " ▾"; color: var(--muted); }
+.menu > div { position: absolute; z-index: 5; left: 0; top: calc(100% + .25rem); background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / .2); padding: .4rem .75rem; max-height: 20rem; overflow-y: auto; }
+.event-filters .menu label { flex-direction: row; align-items: center; gap: .4rem; padding: .1rem 0 .1rem 1.2rem; color: var(--text); white-space: nowrap; font-size: .85rem; }
+.event-filters .menu label.group { padding-left: 0; font-weight: 600; }
+.pager { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-top: .75rem; }
+.pager label { font-size: .85rem; color: var(--muted); }
+.pager select, .pager button { font-size: .88rem; padding: .3rem .5rem; }
+.pager .hint { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* The dashboard. Graph colours: checked for colour blindness and contrast on both backgrounds. */
+:root { --series-1: light-dark(#257de0, #338ced); --series-2: light-dark(#f47230, #e76624); --state-poor: light-dark(#8a5a00, #fbb315); --state-bad: light-dark(#b3261e, #f08a8a); --state-good: light-dark(#006c10, #53c556); }
+#page-dashboard h3 { font-size: .95rem; margin: 0 0 .5rem; }
+#page-dashboard .card { margin: 0 0 1rem; min-width: 0; }
+#page-dashboard > .section-head { margin: 1rem 0 .75rem; }
+#tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+@media (min-width: 100rem) { #tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 40rem) { #tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } }
+#page-dashboard td.detail { min-width: 9rem; }
+#page-dashboard #tiles .tile { margin: 0; padding: .75rem 1rem; }
+.tile .label { font-size: .82rem; color: var(--muted); }
+.tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.tile .note { font-size: .82rem; min-height: 1.25rem; }
+.tile .highest { font-size: .78rem; margin-top: .35rem; min-height: 2.3rem; }
+.tile .highest a { display: block; text-decoration: none; }
+.tile .highest a:hover { text-decoration: underline; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); gap: 0 1rem; align-items: stretch; }
+#problems ul { list-style: none; margin: 0; padding: 0; }
+#problems li { display: flex; gap: .6rem; padding: .3rem 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+#problems li:last-child { border: 0; }
+.all-well { margin: 0; }
+.state { white-space: nowrap; font-weight: 600; }
+.state.good { color: var(--state-good); }
+.state.poor { color: var(--state-poor); }
+.state.bad { color: var(--state-bad); }
+.choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .88rem; }
+.choice legend { float: left; padding: 0 .25rem 0 0; color: var(--muted); }
+.choice label { border: 1px solid var(--border); border-radius: 6px; padding: .2rem .6rem; cursor: pointer; }
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice label:hover, .choice label:has(:checked) { border-color: var(--accent); }
+.choice label:has(:checked) { box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.choice label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+#charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr)); gap: 1rem 1.5rem; margin: .75rem 0; transition: opacity 150ms; }
+#charts.loading { opacity: .5; }
+.chart { margin: 0; min-width: 0; }
+.chart figcaption { display: flex; flex-wrap: wrap; gap: .1rem 1rem; align-items: baseline; font-size: .88rem; }
+.legend { color: var(--muted); font-size: .8rem; }
+.legend span { margin-right: .75rem; }
+.key { display: inline-block; width: .9rem; height: 2px; vertical-align: middle; margin-right: .35rem; background: var(--series); }
+.s1 { --series: var(--series-1); }
+.s2 { --series: var(--series-2); }
+.plot { position: relative; height: 190px; overflow: hidden; }
+.plot svg { display: block; cursor: crosshair; }
+.plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.plot .grid { stroke: var(--border); opacity: .7; }
+.plot .axis { stroke: var(--muted); opacity: .6; }
+.plot .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .band { fill: var(--series); opacity: .2; }
+.plot .edge { fill: none; stroke: var(--series); stroke-width: 1; opacity: .55; stroke-linejoin: round; }
+.plot .band-one { stroke: var(--series); stroke-width: 4; opacity: .25; }
+.plot .start { fill: var(--muted); }
+.plot .cross line { stroke: var(--muted); }
+.plot .dot { fill: var(--series); stroke: var(--card); stroke-width: 2; }
+.plot .cross { pointer-events: none; }
+.chart-tip { position: absolute; top: 0; pointer-events: none; background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / .2); padding: .35rem .6rem; font-size: .8rem; white-space: nowrap; max-width: 100%; }
+.chart-tip .when, .chart-tip span { color: var(--muted); }
+.chart-tip strong { margin-right: .35rem; }
+#loadTable summary { cursor: pointer; font-size: .88rem; }
+.table-wrap.tall { max-height: 24rem; overflow: auto; }
+.table-wrap.tall th { position: sticky; top: 0; background: var(--card); }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem 1rem; margin: 0 0 1rem; font-size: .88rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }

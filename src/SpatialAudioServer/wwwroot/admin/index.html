@@ -7,12 +7,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spatial Audio Admin</title>
+<script src="../theme.js"></script>
 <link rel="stylesheet" href="../client/client.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
 <header class="admin-head">
-  <div>
+  <button id="menuButton" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false" hidden>☰</button>
+  <div class="admin-title">
     <h1>Spatial Audio admin</h1>
     <p class="sub" id="serverLine">Not signed in</p>
   </div>
@@ -29,10 +31,62 @@
     <p class="hint" id="loginHint"></p>
   </section>
 
-  <div id="app" hidden>
-    <section class="card">
+  <div id="app" class="shell" hidden>
+  <nav id="menu" aria-label="Pages">
+    <a href="#/dashboard" data-menu="dashboard">Dashboard</a>
+    <a href="#/rooms" data-menu="rooms">Rooms</a>
+    <a href="#/events" data-menu="events">Events</a>
+    <label class="theme">Theme <select data-theme-choice><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </nav>
+  <div class="pages">
+    <section class="page" id="page-dashboard" hidden>
+      <div class="section-head"><h2 tabindex="-1">Dashboard</h2><span class="warn" id="dashboardUpdated" role="status"></span></div>
+      <div id="tiles">
+        <div class="card tile" data-tile="machineCpu"><div class="label">Processors busy</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="memory"><div class="label">Memory of this server</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="people"><div class="label">People in rooms</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="rooms"><div class="label">Rooms in use</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="netOut"><div class="label">Voice data sent</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="poor"><div class="label">Poor connections</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+      </div>
+      <div class="pair">
+        <div class="card"><h3>Needs attention</h3><div id="problems"></div></div>
+        <div class="card">
+          <h3>Busiest rooms</h3>
+          <div class="table-wrap"><table id="busiestRooms">
+            <thead><tr><th>Room</th><th>People</th><th>Talking</th><th title="Poor connections">Poor</th><th>Voice in / out</th></tr></thead><tbody></tbody>
+          </table></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head">
+          <h3>Load over time</h3>
+          <fieldset id="loadRange" class="choice"><legend>Last</legend><label><input type="radio" name="loadRange" value="hour"> Hour</label><label><input type="radio" name="loadRange" value="day"> Day</label><label><input type="radio" name="loadRange" value="week"> Week</label><label><input type="radio" name="loadRange" value="month"> Month</label><label><input type="radio" name="loadRange" value="year"> Year</label></fieldset>
+        </div>
+        <p class="hint">Line: average. Light band: up to the highest. ▲ on the axis: the server started. Click a point for the events at that time.</p>
+        <div id="charts"></div>
+        <details id="loadTable"><summary>As a table</summary>
+          <p class="hint">Averages, with the highest in brackets where it differs.</p>
+          <div class="table-wrap tall"><table id="loadRows"><thead></thead><tbody></tbody></table></div>
+        </details>
+      </div>
+      <div class="pair">
+        <div class="card">
+          <div class="section-head"><h3>Recent events</h3><a href="#/events">All events</a></div>
+          <div class="table-wrap"><table id="recentEvents"><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>Server</h3>
+          <dl id="serverFacts" class="facts"></dl>
+          <h3>API keys</h3>
+          <div class="table-wrap"><table id="keyUse"><thead><tr><th>Label</th><th>Last used</th><th>Expires</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page card" id="page-rooms" hidden>
       <div class="section-head">
-        <h2>Rooms</h2>
+        <h2 tabindex="-1">Rooms</h2>
         <form id="createForm" class="row create">
           <input id="newName" maxlength="200" placeholder="New room name" required>
           <select id="newEngine" title="Mix engine"></select>
@@ -49,63 +103,105 @@
       </div>
     </section>
 
-    <section id="room" class="card" hidden>
-      <div class="section-head">
-        <div>
-          <h2 id="roomName"></h2>
-          <p class="hint" id="roomMeta"></p>
-        </div>
-        <div class="actions">
-          <select id="roomAcoustics" title="The room's acoustics: the early reflections of a kind of space (heard with the acoustic engine only)"></select>
+    <section class="page card" id="page-room" hidden>
+      <p class="crumb"><a href="#/rooms">Rooms</a> ›</p>
+      <h2 id="roomName" tabindex="-1"></h2>
+      <div id="roomGone" hidden>
+        <p>There is no such room: it has been deleted, or the address is wrong.</p>
+        <p><a class="button" href="#/rooms">Back to Rooms</a></p>
+      </div>
+      <div id="roomBody">
+        <p class="hint id" id="roomMeta"></p>
+        <div class="actions room-actions">
           <button id="copyId" type="button" title="Copy the room's UUID to the clipboard">Copy UUID</button>
           <button id="showMetadata" type="button" title="Show the room's metadata (set by the control API, e.g. the OpenSim module)">Metadata</button>
           <button id="invite" type="button" title="Add a participant and copy a join link for the test client">Invite link</button>
-          <a id="graphView" class="button" target="_blank" rel="noopener" title="The room's GStreamer pipeline as blocks">Pipeline</a>
-          <a id="graphDot" class="button" download>.dot</a>
-          <button id="sessions" type="button">History</button>
-          <button id="closeRoom" type="button">Close</button>
+          <a id="roomEvents" class="button" title="The event log, for this room">Events</a>
+          <a id="graphView" class="button" target="_blank" rel="noopener" title="The room's GStreamer pipeline as blocks, in a new tab">Pipeline</a>
+          <a id="graphDot" class="button" download title="GStreamer's own dump of the pipeline">.dot</a>
         </div>
-      </div>
-      <p id="inviteLink" class="link" hidden></p>
-      <p class="counters" id="counters"></p>
-      <details id="acousticsPanel">
-        <summary>Acoustics <span class="hint" id="acousticsSummary"></span></summary>
-        <p class="hint" id="acousticsNote"></p>
-        <div id="acousticsGroups"></div>
-      </details>
-      <div class="table-wrap">
-        <table id="participants">
-          <thead><tr>
-            <th>Participant</th><th>State</th><th>Level</th><th title="kbit/s from / to the client">In / out</th>
-            <th title="Packets lost from the client; the client's reported loss of ours">Loss</th><th>Jitter</th><th>RTT</th>
-            <th>Path</th><th>Position</th><th>Gain</th><th></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <div id="history" hidden>
-        <h3>Session history</h3>
-        <div class="table-wrap">
-          <table id="historyTable">
-            <thead><tr><th>Name</th><th>External id</th><th>Joined</th><th>Left</th><th>Reason</th></tr></thead>
-            <tbody></tbody>
-          </table>
+        <p id="inviteLink" class="link" hidden></p>
+        <dl class="strip">
+          <div><dt>In the room</dt><dd id="roomPeople"></dd></div>
+          <div><dt>Sound</dt><dd id="roomSound"></dd></div>
+          <div><dt><label for="roomAcoustics">Acoustics</label></dt><dd><select id="roomAcoustics" title="The kind of space the room sounds like (heard with the acoustic engine only)"></select> <span class="hint" id="acousticsChanged"></span></dd></div>
+          <div class="talking"><dt>Talking now</dt><dd id="talking"></dd></div>
+        </dl>
+        <div class="tabs" id="roomTabs" role="tablist" aria-label="Room">
+          <a role="tab" id="tab-participants" aria-controls="panel-participants">Participants</a>
+          <a role="tab" id="tab-acoustics" aria-controls="panel-acoustics">Acoustics</a>
+          <a role="tab" id="tab-history" aria-controls="panel-history">History</a>
+        </div>
+        <div role="tabpanel" id="panel-participants" aria-labelledby="tab-participants">
+          <p class="counters" id="counters"></p>
+          <div class="table-wrap">
+            <table id="participants">
+              <thead><tr>
+                <th>Participant</th><th>State</th><th>Level</th><th title="kbit/s from / to the client">In / out</th>
+                <th title="Packets lost from the client; the client's reported loss of ours">Loss</th><th>Jitter</th><th>RTT</th>
+                <th>Path</th><th>Position</th><th>Gain</th><th></th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div role="tabpanel" id="panel-acoustics" aria-labelledby="tab-acoustics" hidden>
+          <p class="hint" id="acousticsNote"></p>
+          <div id="acousticsGroups"></div>
+        </div>
+        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
+          <p class="hint">Everyone who has been in this room, the latest first.</p>
+          <div class="table-wrap">
+            <table id="historyTable">
+              <thead><tr><th>Name</th><th>External id</th><th>Joined</th><th>Left</th><th>Reason</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="card">
+    <section class="page card" id="page-events" hidden>
       <div class="section-head">
-        <h2>Events <span class="hint" id="eventScope"></span></h2>
-        <div class="actions"><button id="olderEvents" type="button">Older</button></div>
+        <h2 tabindex="-1">Events <span class="hint" id="eventScope"></span> <span class="tag filtered" id="eventFiltered" hidden>filtered</span></h2>
       </div>
+      <form id="eventFilters" class="event-filters">
+        <label>Time <select id="eventRange">
+          <option value="">any time</option>
+          <option value="hour">last hour</option>
+          <option value="today">today</option>
+          <option value="day">last 24 hours</option>
+          <option value="week">last 7 days</option>
+          <option value="custom">from / to…</option>
+        </select></label>
+        <label data-custom hidden>From <input id="eventFrom" type="datetime-local"></label>
+        <label data-custom hidden>To <input id="eventTo" type="datetime-local" title="To the end of this minute"></label>
+        <label>Room <select id="eventRoom"></select></label>
+        <div class="field-like">Event type
+          <details id="eventKinds" class="menu"><summary id="eventKindsLabel">all types</summary><div id="eventKindList"></div></details>
+        </div>
+        <label>Participant <input id="eventParticipant" type="search" maxlength="200" placeholder="name or id"></label>
+        <label>Detail <input id="eventText" type="search" maxlength="200" placeholder="contains…"></label>
+        <button id="clearEventFilters" type="button">Clear</button>
+      </form>
       <div class="table-wrap">
         <table id="events">
           <thead><tr><th>Time</th><th>Event</th><th>Room</th><th>Participant</th><th>Detail</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
+      <div class="pager">
+        <label>Per page <select id="eventPageSize"><option>25</option><option>50</option><option>100</option><option>200</option></select></label>
+        <span id="eventPosition" class="hint" role="status"></span>
+        <div class="actions">
+          <button type="button" data-page="newest">Newest</button>
+          <button type="button" data-page="newer">Newer</button>
+          <button type="button" data-page="older">Older</button>
+          <button type="button" data-page="oldest">Oldest</button>
+        </div>
+      </div>
     </section>
+  </div>
   </div>
 </main>
 <dialog id="metadataDialog" aria-labelledby="metadataTitle">
@@ -119,6 +215,6 @@
   <p class="hint" id="metadataRoom"></p>
   <pre id="metadataText"></pre>
 </dialog>
-<script src="admin.js"></script>
+<script type="module" src="admin.js"></script>
 </body>
 </html>

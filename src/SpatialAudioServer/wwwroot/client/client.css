@@ -1,40 +1,28 @@
 /* Copyright 2026 Simon Annetts/Jak Daniels
    SPDX-License-Identifier: Apache-2.0 */
 
+/* Each colour: light, dark. */
 :root {
-  --bg: #f6f7f9;
-  --card: #ffffff;
-  --text: #1d2125;
-  --muted: #5f6b76;
-  --border: #d9dee3;
-  --accent: #2f6fdf;
+  --bg: light-dark(#f6f7f9, #15181b);
+  --card: light-dark(#ffffff, #1e2226);
+  --text: light-dark(#1d2125, #e4e7ea);
+  --muted: light-dark(#5f6b76, #9aa5af);
+  --border: light-dark(#d9dee3, #343a40);
+  --accent: light-dark(#2f6fdf, #5a8ff0);
   --accent-text: #ffffff;
-  --danger: #c63d3d;
-  --ok: #2f9e5b;
-  --warn: #c98a12;
-  --meter: #2f9e5b;
-  --code: #eef1f4;
-  color-scheme: light dark;
+  --danger: light-dark(#c63d3d, #e06464);
+  --ok: light-dark(#2f9e5b, #48b874);
+  --warn: light-dark(#c98a12, #e0a83a);
+  --meter: light-dark(#2f9e5b, #48b874);
+  --code: light-dark(#eef1f4, #262b30);
+  color-scheme: light dark; /* as the browser is set; light-dark() follows it */
 }
+/* Chosen on the page (theme.js). */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 
 /* The hidden attribute wins over display rules such as .grid label { display: flex }. */
 [hidden] { display: none !important; }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15181b;
-    --card: #1e2226;
-    --text: #e4e7ea;
-    --muted: #9aa5af;
-    --border: #343a40;
-    --accent: #5a8ff0;
-    --danger: #e06464;
-    --ok: #48b874;
-    --warn: #e0a83a;
-    --meter: #48b874;
-    --code: #262b30;
-  }
-}
 
 * { box-sizing: border-box; }
 
@@ -49,6 +37,9 @@ header, main { max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
 header { padding-top: 1.5rem; }
 h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+.head-line { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.theme { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); }
+.theme select { font-size: .85rem; padding: .2rem .4rem; }
 .sub, .hint { color: var(--muted); margin: .25rem 0 0; }
 .hint { font-size: .9rem; }
 code { background: var(--code); padding: 0 .25rem; border-radius: 3px; }
@@ -129,6 +120,7 @@ pre {
 }
 
 @media (max-width: 36rem) {
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .new-room .row { flex-wrap: wrap; }
   .meter { grid-template-columns: 5.5rem 1fr; }
 }

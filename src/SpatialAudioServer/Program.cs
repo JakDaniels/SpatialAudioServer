@@ -8,6 +8,7 @@ using SpatialAudioServer.Api;
 using SpatialAudioServer.Configuration;
 using SpatialAudioServer.Hosting;
 using SpatialAudioServer.Media;
+using SpatialAudioServer.Monitoring;
 using SpatialAudioServer.Rooms;
 using SpatialAudioServer.Signalling;
 using SpatialAudioServer.Storage;
@@ -80,6 +81,13 @@ try
     builder.Services.AddSingleton<ApiKeyValidator>();
     builder.Services.AddHostedService<StartupService>();
     builder.Services.AddHostedService<ParticipantSweeper>();
+    builder.Services.AddSingleton<AdminWork>();
+    builder.Services.AddHostedService<EventLogTrimmer>();
+    builder.Services.AddSingleton<ServerCertificate>();
+    builder.Services.AddSingleton<LoadHistory>();
+    builder.Services.AddSingleton<LoadMonitor>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<LoadMonitor>());
+    builder.Services.AddSingleton<Dashboard>();
 
     builder.Services.AddApiKeyAndAdminAuthentication();
     // The keys that protect admin session cookies, beside the database: so sessions survive restarts, and a hardened
@@ -131,6 +139,7 @@ try
                     : System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
                         Path.Combine(root, path), server.CertificatePassword)
                 : DevCertificate.LoadOrCreate(Path.Combine(root, server.DevCertificatePath), log);
+            kestrel.ApplicationServices.GetRequiredService<ServerCertificate>().Expires = certificate.NotAfter;
             Listen(server.HttpsPort, listen => listen.UseHttps(certificate));
         }
     });

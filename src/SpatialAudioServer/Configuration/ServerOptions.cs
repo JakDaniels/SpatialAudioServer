@@ -49,6 +49,9 @@ public sealed class StorageOptions
 
     /// <summary>SQLite database file (relative to the content root).</summary>
     public string DatabasePath { get; set; } = "data/spatialaudio.db";
+
+    /// <summary>Events older than this are deleted from the event log; 0 keeps them for ever.</summary>
+    public TimeSpan KeepEventsFor { get; set; } = TimeSpan.FromDays(365);
 }
 
 /// <summary>Section "Auth".</summary>

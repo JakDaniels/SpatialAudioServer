@@ -1,7 +1,12 @@
 // Copyright 2026 Simon Annetts/Jak Daniels
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.Json;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
+using SpatialAudioServer.Hosting;
 using SpatialAudioServer.Media;
+using SpatialAudioServer.Monitoring;
 using SpatialAudioServer.Rooms;
 using SpatialAudioServer.Storage;
 
@@ -18,9 +23,37 @@ public static class AdminApi
     {
         var admin = app.MapGroup("/api/admin").RequireAuthorization(AdminAuthentication.AdminPolicy);
 
-        // Newest first. ?room= one room's events, ?before= older than that event id (paging), ?limit= 1–500.
-        admin.MapGet("/events", (ActivityLog activity, Guid? room, long? before, int? limit) =>
-            activity.RecentEvents(Math.Clamp(limit ?? 100, 1, 500), room, before));
+        // A page of the event log, newest first, with how many events match. Filters (EventFilter): ?room=, ?from= (that
+        // time or later), ?to= (before that time), ?kind= (repeatable; a type or a group such as "room"), ?participant=,
+        // ?text=. Which page: the newest, or ?before= / ?after= an event id, or ?oldest=true. ?limit= 1–500.
+        // Filtered, it may take seconds on a long log: one at a time, stopped when the browser no longer wants it.
+        admin.MapGet("/events", (ActivityLog activity, AdminWork work, IOptions<JsonOptions> json, HttpContext http, Guid? room,
+            DateTimeOffset? from, DateTimeOffset? to, string[]? kind, string? participant, string? text, long? before, long? after,
+            bool? oldest, int? limit) =>
+        {
+            var filter = new EventFilter(room, from, to, kind, participant, text);
+            return RunAsync(filter.IsEmpty ? work.Monitoring : work.Searches, json, http, () => activity.Events(
+                filter, new EventPosition(before, after, oldest ?? false), Math.Clamp(limit ?? 25, 1, 500), http.RequestAborted));
+        });
+
+        // The event types and rooms (deleted ones too) that the log can be filtered by.
+        admin.MapGet("/events/choices", (ActivityLog activity, AdminWork work, IOptions<JsonOptions> json, HttpContext http) =>
+            RunAsync(work.Searches, json, http, activity.FilterChoices));
+
+        // The load now, what needs attention and the busiest rooms. While someone asks, readings are taken every 2 s
+        // (every 10 s on a busy machine: secondsToNext).
+        admin.MapGet("/dashboard", (Dashboard dashboard, AdminWork work, IOptions<JsonOptions> json, HttpContext http) =>
+            RunAsync(work.Monitoring, json, http, dashboard.Read));
+
+        // The load over time: ?range=hour, day, week, month or year.
+        admin.MapGet("/load", async (LoadHistory history, AdminWork work, IOptions<JsonOptions> json, HttpContext http, string? range) =>
+            LoadHistory.RangeNames.Contains(range ??= "hour")
+                ? await RunAsync(work.Monitoring, json, http, () => history.Read(range))
+                : Results.Problem($"range must be one of: {string.Join(", ", LoadHistory.RangeNames)}.", statusCode: StatusCodes.Status400BadRequest));
+
+        // The highest value of each figure since a time, and when it was.
+        admin.MapGet("/load/highest", (LoadHistory history, AdminWork work, IOptions<JsonOptions> json, HttpContext http, DateTimeOffset since) =>
+            RunAsync(work.Monitoring, json, http, () => history.Highest(since)));
 
         admin.MapGet("/rooms/{roomId:guid}/sessions", (Guid roomId, RoomManager rooms, ActivityLog activity) =>
         {
@@ -66,6 +99,11 @@ public static class AdminApi
                 : Results.Problem($"No element '{path}' (or the room has no pipeline).", statusCode: StatusCodes.Status404NotFound);
         });
     }
+
+    /// <summary>Does the work, and makes the reply's JSON, on a thread that gives way to the audio.</summary>
+    private static async Task<IResult> RunAsync<T>(LowPriorityThread thread, IOptions<JsonOptions> json, HttpContext http, Func<T> work) =>
+        Results.Bytes(await thread.RunAsync(
+            () => JsonSerializer.SerializeToUtf8Bytes(work(), json.Value.SerializerOptions), http.RequestAborted), "application/json; charset=utf-8");
 
     private const int MaxExpanded = 200;
 

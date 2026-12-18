@@ -31,6 +31,8 @@ internal sealed class StartupService(
     IRoomMedia roomMedia,
     ILogger<StartupService> log) : IHostedService
 {
+    private bool _stopped;
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         log.LogInformation("Database {Path}, schema version {Version}", database.Path, database.SchemaVersion);
@@ -121,6 +123,8 @@ internal sealed class StartupService(
         }
         log.LogInformation("Mix engines: {Engines}", string.Join(", ", Media.Engines.MixEngines.All.Select(e => e.Name)));
 
+        activity.Event("server.started", detail: AppVersion.Informational.Split('+')[0]);
+
         if (flags.DeleteExistingRooms)
         {
             // Before Restore, so the deleted rooms never get media pipelines.
@@ -158,6 +162,11 @@ internal sealed class StartupService(
         var started = System.Diagnostics.Stopwatch.StartNew();
         var ended = rooms.Shutdown();
         (roomMedia as IDisposable)?.Dispose();
+        if (!_stopped) // the tests' host stops twice
+        {
+            _stopped = true;
+            activity.Event("server.stopped");
+        }
         log.LogInformation("Stopped: ended {Count} participant sessions and stopped room media in {Ms} ms",
             ended, started.ElapsedMilliseconds);
         return Task.CompletedTask;

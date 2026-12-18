@@ -33,7 +33,7 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   clusters by rendering; finding: clusters ≈ listeners in a scattered crowd, so spatial rooms default to `matrix`
   (`Media:SpatialEngine`; see PLAN.md Phase 6). Engine tuning parked on the test VM; the server stays an MCU
   (no client-side spatialisation: SL/OpenSim viewers need one mixed stream). `--delete-existing-rooms` start-up switch for clean test runs.
-- **Phase 4 (admin UI) first version done:** `/admin/` (password: `dotnet run --project src/SpatialAudioServer -- admin
+- **Phase 4 (admin UI) first version done** (opens on a dashboard with the recorded load, PLAN.md "Dashboard"): `/admin/` (password: `dotnet run --project src/SpatialAudioServer -- admin
   set-password`); rooms, participants with levels and WebRTC stats, mute/gain/kick, event log, pipeline view
   (`/admin/graph.html`: ELK layout of a JSON snapshot, summary blocks per participant stage).
 - **Client-set poses (PLAN.md Phase 7):** listener vs speaker pose, per-room `clientPose` (`none`/`orientation`/

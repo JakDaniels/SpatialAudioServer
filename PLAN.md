@@ -373,17 +373,46 @@ tested without GStreamer.
      `Admin:SessionLifetime` 8 h); `/logout`, `GET /api/admin/session`. 5 failures per address per minute → 429.
      Events `admin.login`, `admin.login-failed`. Requests with an API key use the key scheme, others the cookie;
      `/api/*` accepts either, 401 (no redirect) without.
-   - **Admin-only endpoints** (`/api/admin/…`): `events` (?room, ?before paging, ?limit), `rooms/{id}/sessions`,
+   - **Admin-only endpoints** (`/api/admin/…`): `events` (one page with the number of matches: ?room, ?from, ?to, ?kind (repeatable, a type or a group), ?participant, ?text, ?before / ?after / ?oldest, ?limit), `events/choices` (types and rooms in the log), `rooms/{id}/sessions`,
      `rooms/{id}/live` (engine counters + per participant: input level dBFS, peak-held RMS from `RoomInterleave` for
      both matrix engines; webrtcbin get-stats: packets/bytes in and out, loss, jitter, RTT,
      client-reported loss, ICE candidate types), `rooms/{id}/graph` and `rooms/{id}/graph/element` (pipeline view,
      below), `rooms/{id}/graph.dot` (GStreamer's dump). get-stats is emitted on the room worker and the replies awaited off it, so a participant leaving
      meanwhile cannot free the element under the call.
-   - **UI** (`wwwroot/admin`, reuses the client's CSS): sign-in, status line (version, rooms, memory, CPU), rooms
-     table + create (engine, spatial, max) / delete, room view (participants: state, level meter, kbit/s in/out
-     from byte deltas, loss, jitter, RTT, path, position, gain; mute/unmute, kick; invite link; pipeline view and
-     .dot; session history), event log for all rooms or the selected one, with paging. Polls: room 1 s, rooms 3 s,
-     status and events 5 s. Checked in headless Chrome with speaking bots (screenshots).
+   - **UI** (`wwwroot/admin`, reuses the client's CSS; separate pages since 2026-12-18,
+     [#46](https://github.com/JakDaniels/SpatialAudioServer/issues/46)): one HTML page that swaps its content by the
+     address after `#`, with a menu on the left (folded behind a button on a narrow window). `admin.js` has the
+     sign-in, status line, menu and addresses; `lib.js` what all pages share; each page is its own module with
+     `show()` and `hide()` and refreshes only while it is shown (and not in a background browser tab):
+     - Light or dark ([#48](https://github.com/JakDaniels/SpatialAudioServer/issues/48)): `wwwroot/theme.js`, shared with the
+       web client and the pipeline view; colours are `light-dark()` pairs in the style sheets, so a theme is only `color-scheme`.
+     - `#/dashboard` (`dashboard.js`, graphs in `chart.js`; the first page): see "Dashboard" below.
+     - `#/rooms` (`rooms.js`, every 3 s): the table, create (engine, spatial, max), delete.
+     - `#/rooms/<id>` (`room.js`, every 1 s): people, engine, acoustics preset and who is talking, always in view above
+       the tabs; Participants (state, level, kbit/s from byte deltas, loss, jitter, RTT, path, position, gain,
+       mute, kick), `/acoustics` (`acoustics.js`) and `/history`; copy the UUID, metadata, invite link, Events,
+       pipeline view and .dot.
+     - `#/events` (`events.js`, every 5 s): filters and pages; a link with `?room=<id>`, `?from=`/`?to=` (local time, to the
+       minute) or `?kind=` shows those events, leaving the filters remembered in the browser as they are.
+   - **Dashboard** ([#45](https://github.com/JakDaniels/SpatialAudioServer/issues/45), 2026-12-18):
+     - `Monitoring/LoadMonitor` reads the load every 10 s, and every 2 s while someone has the dashboard open; only the
+       10 s readings are recorded, so a spike looks the same whether or not it was watched. Cost with a full room (32):
+       about 4–19 ms of processor time a reading.
+     - `Monitoring/LoadHistory` (table `load_history`) keeps it as RRDtool does, always one size: 10 s steps for a day,
+       5 minutes for 30 days, hours for two years, each with the average **and the highest** value (averages alone would
+       hide short spikes). Coarser steps are worked out again from the finer ones at every write (once a minute), so a
+       restart loses nothing; old rows go by number, not by age, so a clock that jumps cannot empty it.
+     - A connection (`ConnectionQuality`, last 10 s, the worse direction) is poor from 3% lost or 300 ms there and back,
+       bad from 10%, 600 ms or when it has dropped; fewer than 50 packets say nothing (someone silent sends few).
+     - `GET /api/admin/dashboard` (now, problems, busiest rooms, server), `/load?range=hour|day|week|month|year`,
+       `/load/highest?since=`. Events `server.started` and `server.stopped` mark restarts (no "stopped": a crash).
+     - **Giving way to the audio:** the dashboard's and event log's queries, their JSON and the history's writes run on two
+       low-priority threads (`Hosting/LowPriorityThread`: nice 10 on Linux, lowest on Windows), one for searches (one at a
+       time, stopped when the browser gives up) and one for the rest. On Linux a new thread inherits its creator's
+       priority, so results are handed over by a thread of normal priority: the low one must never start .NET's own threads. From 75% busy over a minute the dashboard reads
+       every 10 s instead of 2. Not covered: each room's statistics and pipeline view (asked of GStreamer on the room's
+       worker), and the web server's own handling of requests. `EventLogTrimmer` keeps the log to a year.
+     - Perhaps later: warnings by e-mail or web hook, graphs per room, a Prometheus endpoint.
    - Tests: `AdminAuthTests` (hashing, login, throttle, logout, cookie flags, config precedence, admin ⊇ API, API
      key ≠ admin), `AdminMediaTests` (levels of talking vs silent clients, connection stats, graph endpoints).
    - **Pipeline view (2026-11-14)**, `/admin/graph.html?room=…` (the room view's "Pipeline" button):

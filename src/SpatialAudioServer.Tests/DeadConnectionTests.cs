@@ -196,7 +196,7 @@ public sealed class DeadConnectionRuleTests : IDisposable
         rooms.DropExpiredJoins(); // the background sweep (every 5 s) may also get there first
 
         Assert.Equal(offered.ParticipantId, Assert.Single(rooms.ListParticipants(room.Id)).Id);
-        var events = server.Services.GetRequiredService<SpatialAudioServer.Storage.ActivityLog>().RecentEvents(10, room.Id, null);
+        var events = server.Services.GetRequiredService<SpatialAudioServer.Storage.ActivityLog>().RecentEvents(10, room.Id);
         Assert.Contains(events, e => e.Kind == "participant.left" && e.ParticipantId == neverCame.ParticipantId && e.Detail == "join-expired");
     }
 }

@@ -39,6 +39,7 @@ The JSON files may contain `//` comments. Restart the server after changing them
 | `Server:TrustedProxies` | `[]` | reverse proxies whose `X-Forwarded-For`/`-Proto` are believed ([internet.md](internet.md)) |
 | `Admin:AllowedNetworks`, `Auth:AllowedNetworks` | `[]` (anywhere) | where the admin UI / the control API may be used from; others get 404 |
 | `Storage:DatabasePath` | `data/spatialaudio.db` | rooms, keys, history |
+| `Storage:KeepEventsFor` | `365.00:00:00` (a year) | older events are deleted from the event log; `0` keeps them for ever |
 | `Auth:ApiKeys` | `[]` | fixed control-API keys (never stored) |
 | `Auth:JoinTokenLifetime` | 5 min | a participant who has not connected by then is removed (`join-expired`) |
 | `Admin:SessionLifetime` | 8 h | sliding; changing the admin password ends every session |

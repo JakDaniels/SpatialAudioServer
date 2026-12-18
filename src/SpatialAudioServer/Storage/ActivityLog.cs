@@ -7,7 +7,16 @@ namespace SpatialAudioServer.Storage;
 
 /// <param name="ParticipantName">The participant's (latest) display name from its session, when the event has one.</param>
 public sealed record EventRecord(
-    long Id, DateTimeOffset At, string Kind, Guid? RoomId, Guid? ParticipantId, string? Detail, string? ParticipantName = null);
+    long Id, DateTimeOffset At, string Kind, Guid? RoomId, Guid? ParticipantId, string? Detail, string? ParticipantName = null)
+{
+    /// <summary>
+    /// The detail as the admin page shows it: "Simon: server-shutdown"; just "Simon" when the detail is the name itself
+    /// (joined) or there is none; the detail alone without a participant.
+    /// </summary>
+    public string Text => string.IsNullOrEmpty(ParticipantName) ? Detail ?? ""
+        : string.IsNullOrEmpty(Detail) || Detail == ParticipantName ? ParticipantName
+        : $"{ParticipantName}: {Detail}";
+}
 
 public sealed record SessionRecord(
     Guid ParticipantId, Guid RoomId, string? ExternalId, string DisplayName,
@@ -26,26 +35,208 @@ public sealed class ActivityLog(Database database, TimeProvider time)
         command.ExecuteNonQuery();
     }
 
-    /// <summary>Newest first; optionally one room's, and only those older than event <paramref name="before"/> (paging).</summary>
-    public IReadOnlyList<EventRecord> RecentEvents(int limit = 100, Guid? roomId = null, long? before = null)
+    /// <summary>The newest events, optionally one room's.</summary>
+    public IReadOnlyList<EventRecord> RecentEvents(int limit = 100, Guid? roomId = null) =>
+        Events(new EventFilter(Room: roomId), new EventPosition(), limit).Events;
+
+    /// <summary>
+    /// One page of the events that match <paramref name="filter"/>. Searching a long log may take seconds:
+    /// <paramref name="cancel"/> stops it in the middle.
+    /// </summary>
+    public EventPage Events(EventFilter filter, EventPosition position, int limit, CancellationToken cancel = default)
+    {
+        using var connection = database.Open();
+        using var interrupt = cancel.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
+        try
+        {
+            return Events(connection, filter, position, limit, cancel);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) when (cancel.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancel);
+        }
+    }
+
+    private static EventPage Events(
+        Microsoft.Data.Sqlite.SqliteConnection connection, EventFilter filter, EventPosition position, int limit, CancellationToken cancel)
+    {
+        connection.CreateFunction("contains_text", (string? text, string part) =>
+            text?.Contains(part, StringComparison.OrdinalIgnoreCase) == true, isDeterministic: true);
+        using var transaction = connection.BeginTransaction(deferred: true); // the page and the counts from one moment
+
+        var events = Read(position);
+        if (position.After is not null && events.Count < limit)
+        {
+            events = Read(new EventPosition()); // reached the newest: a full page of them
+        }
+        if (position == new EventPosition() && events.Count < limit)
+        {
+            return new EventPage(events, 0, events.Count); // that is all of them
+        }
+        var (newer, total) = Count(events.Count == 0 ? long.MaxValue : events[0].Id);
+        return new EventPage(events, newer, total);
+
+        List<EventRecord> Read(EventPosition at)
+        {
+            cancel.ThrowIfCancellationRequested(); // an interruption between two queries stops neither
+            var ascending = at.Oldest || at.After is not null;
+            var edge = at.Before is not null ? "e.id < $edge" : at.After is not null ? "e.id > $edge" : null;
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText =
+                "SELECT e.id, e.at, e.kind, e.room_id, e.participant_id, e.detail, s.display_name " +
+                "FROM events e LEFT JOIN sessions s ON s.participant_id = e.participant_id" + Matching(command, filter, edge) +
+                $" ORDER BY e.id {(ascending ? "ASC" : "DESC")} LIMIT $limit";
+            command.Parameters.AddWithValue("$limit", limit);
+            if ((at.Before ?? at.After) is { } id)
+            {
+                command.Parameters.AddWithValue("$edge", id);
+            }
+            using var reader = command.ExecuteReader();
+            var page = new List<EventRecord>();
+            while (reader.Read())
+            {
+                page.Add(new EventRecord(
+                    reader.GetInt64(0), FromDb(reader.GetString(1)), reader.GetString(2),
+                    reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)),
+                    reader.IsDBNull(4) ? null : Guid.Parse(reader.GetString(4)),
+                    reader.GetNullableString(5), reader.GetNullableString(6)));
+            }
+            if (ascending)
+            {
+                page.Reverse();
+            }
+            return page;
+        }
+
+        (int Newer, int Total) Count(long first)
+        {
+            cancel.ThrowIfCancellationRequested();
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT COALESCE(SUM(e.id > $first), 0), COUNT(*) FROM events e" + Matching(command, filter, null);
+            command.Parameters.AddWithValue("$first", first);
+            using var reader = command.ExecuteReader();
+            reader.Read();
+            return (reader.GetInt32(0), reader.GetInt32(1));
+        }
+    }
+
+    /// <summary>
+    /// The WHERE for a filter on <c>events e</c> (and one more condition), its values added as parameters. Names are looked
+    /// up in the sessions first, not joined to every event, so that a long log stays quick to search. The "+" keeps a wide
+    /// range off its index: SQLite would collect and sort every match to find one page, where reading the log in order
+    /// stops when the page is full.
+    /// </summary>
+    private static string Matching(Microsoft.Data.Sqlite.SqliteCommand command, EventFilter filter, string? also)
+    {
+        var where = new List<string>();
+        void Add(string condition, string name, object value)
+        {
+            where.Add(condition);
+            command.Parameters.AddWithValue(name, value);
+        }
+        if (filter.Room is { } room)
+        {
+            Add("e.room_id = $room", "$room", room.ToString());
+        }
+        if (filter.From is { } from)
+        {
+            Add("+e.at >= $from", "$from", ToDb(from));
+        }
+        if (filter.To is { } to)
+        {
+            Add("+e.at < $to", "$to", ToDb(to));
+        }
+        if (filter.Kinds is { Count: > 0 } kinds)
+        {
+            var any = new List<string>();
+            for (var i = 0; i < kinds.Count; i++)
+            {
+                // A group ("room") is everything from "room." up to "room/" ('/' follows '.').
+                any.Add(kinds[i].Contains('.') ? $"e.kind = $kind{i}" : $"(+e.kind >= $kind{i} || '.' AND +e.kind < $kind{i} || '/')");
+                command.Parameters.AddWithValue($"$kind{i}", kinds[i]);
+            }
+            where.Add($"({string.Join(" OR ", any)})");
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Participant))
+        {
+            var part = filter.Participant.Trim();
+            Add($"e.participant_id IN (SELECT participant_id FROM sessions WHERE {Contains("display_name", "$participant", part)} " +
+                $"OR {Contains("participant_id", "$participant", part)})", "$participant", part);
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Text))
+        {
+            // In the detail as shown, "{name}: {detail}" (EventRecord.Text): in either half, or across the colon.
+            var text = filter.Text.Trim();
+            var across = "";
+            if (text.IndexOf(':') is var colon and >= 0)
+            {
+                // Only for participants whose name has what is before the (first) colon.
+                across = $" OR (e.participant_id IN (SELECT participant_id FROM sessions WHERE {Contains("display_name", "$name", text)}) AND " +
+                    Contains("(SELECT display_name FROM sessions WHERE participant_id = e.participant_id) || ': ' || e.detail", "$text", text) + ")";
+                command.Parameters.AddWithValue("$name", text[..colon]);
+            }
+            Add($"({Contains("e.detail", "$text", text)} OR e.participant_id IN " +
+                $"(SELECT participant_id FROM sessions WHERE {Contains("display_name", "$text", text)}){across})", "$text", text);
+        }
+        if (also is not null)
+        {
+            where.Add(also);
+        }
+        return where.Count == 0 ? "" : " WHERE " + string.Join(" AND ", where);
+    }
+
+    /// <summary>
+    /// SQL for "<paramref name="value"/> contains the text in <paramref name="parameter"/>", ignoring case. SQLite's own
+    /// LIKE is several times faster but folds the case of ASCII letters only, and has wildcards; other text uses
+    /// contains_text.
+    /// </summary>
+    private static string Contains(string value, string parameter, string text) =>
+        text.All(char.IsAscii) && text.IndexOfAny(['%', '_']) < 0
+            ? $"({value}) LIKE '%' || {parameter} || '%'"
+            : $"contains_text({value}, {parameter})";
+
+    /// <summary>
+    /// Deletes up to <paramref name="limit"/> events from before a time; returns how many. A room's creation stays as long
+    /// as the room or any later event of it: the log takes the names of rooms from there (<see cref="FilterChoices"/>).
+    /// </summary>
+    public int DeleteEvents(DateTimeOffset before, int limit)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "SELECT e.id, e.at, e.kind, e.room_id, e.participant_id, e.detail, s.display_name FROM events e " +
-            "LEFT JOIN sessions s ON s.participant_id = e.participant_id " +
-            "WHERE ($room IS NULL OR e.room_id = $room) AND ($before IS NULL OR e.id < $before) ORDER BY e.id DESC LIMIT $limit",
-            ("$limit", limit), ("$room", roomId?.ToString()), ("$before", before));
-        using var reader = command.ExecuteReader();
-        var events = new List<EventRecord>();
-        while (reader.Read())
+            "DELETE FROM events WHERE id IN (SELECT e.id FROM events e WHERE e.at < $before AND NOT (e.kind = 'room.created' AND " +
+            "(EXISTS (SELECT 1 FROM rooms r WHERE r.id = e.room_id) OR EXISTS (SELECT 1 FROM events l WHERE l.room_id = e.room_id AND l.at >= $before))) " +
+            "ORDER BY e.at LIMIT $limit)",
+            ("$before", ToDb(before)), ("$limit", limit));
+        return command.ExecuteNonQuery();
+    }
+
+    /// <summary>The event types and rooms there are events of, by name.</summary>
+    public EventFilterChoices FilterChoices()
+    {
+        using var connection = database.Open();
+        var kinds = new List<string>();
+        using (var command = connection.Command("SELECT DISTINCT kind FROM events ORDER BY kind"))
+        using (var reader = command.ExecuteReader())
         {
-            events.Add(new EventRecord(
-                reader.GetInt64(0), FromDb(reader.GetString(1)), reader.GetString(2),
-                reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)),
-                reader.IsDBNull(4) ? null : Guid.Parse(reader.GetString(4)),
-                reader.GetNullableString(5), reader.GetNullableString(6)));
+            while (reader.Read())
+            {
+                kinds.Add(reader.GetString(0));
+            }
         }
-        return events;
+        var rooms = new List<EventRoom>();
+        using (var command = connection.Command(
+            "SELECT e.room_id, COALESCE(r.name, e.detail, ''), r.id IS NULL FROM events e LEFT JOIN rooms r ON r.id = e.room_id " +
+            "WHERE e.kind = 'room.created' AND e.room_id IS NOT NULL"))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                rooms.Add(new EventRoom(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetBoolean(2)));
+            }
+        }
+        return new EventFilterChoices(kinds, [.. rooms.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)]);
     }
 
     /// <summary>The participant chose its own name: the history shows that rather than the placeholder.</summary>
