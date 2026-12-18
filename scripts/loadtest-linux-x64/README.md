@@ -44,7 +44,7 @@ S=http://10.2.2.235:5000                    # the server
 ./SpatialAudioServer.LoadTest --server $S --participants 2 --duration 10
 
 # Compare engines at increasing sizes (everyone talking).
-./SpatialAudioServer.LoadTest --server $S --participants 16 --engine matrix,pairchains
+./SpatialAudioServer.LoadTest --server $S --participants 16 --engine matrix,matrix-shared
 ./SpatialAudioServer.LoadTest --server $S --participants 32 --engine matrix
 ```
 

@@ -21,7 +21,7 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
     [
         "webrtcbin", "nicesrc", "nicesink", "dtlssrtpenc", "dtlssrtpdec", "srtpenc", "srtpdec",
         "rtpopuspay", "rtpopusdepay", "opusenc", "opusdec",
-        "audiomixer", "audiotestsrc", "audioconvert", "audioresample", "audioamplify", "audiopanorama",
+        "audiotestsrc", "audioconvert", "audioresample",
         "queue", "tee", "capsfilter", "level", "audiointerleave", "audiomixmatrix", "input-selector",
         "sctpenc", "sctpdec", // data channels: Second Life viewers always offer one ("SLData")
     ];

@@ -31,7 +31,7 @@ PLUGINS = [
     "coreelements", "app", "audioconvert", "audioresample", "audiomixer", "audiotestsrc", "volume",
     "playback", "typefindfunctions", "ogg", "opus", "vorbis", "wavparse", "audioparsers", "flac",
     # good
-    "rtp", "rtpmanager", "audiofx", "level", "interleave",
+    "rtp", "rtpmanager", "level", "interleave",
     # bad, and libnice
     "webrtc", "dtls", "srtp", "sctp", "audiomixmatrix", "nice",
 ]

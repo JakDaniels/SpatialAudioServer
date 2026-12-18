@@ -10,7 +10,7 @@ namespace SpatialAudioServer.Media.Engines;
 /// <summary>
 /// A room's mixing topology: everything between each participant's incoming RTP (from webrtcbin) and the RTP sent
 /// back to them. <see cref="RoomPipeline"/> owns the webrtcbin endpoints, signalling, ICE and the order of teardown;
-/// an engine owns decode, mix and encode, and can arrange them however it likes (per-pair chains, shared encoders,
+/// an engine owns decode, mix and encode, and can arrange them however it likes (a matrix per listener, shared encoders,
 /// a mixer in C#, …) as long as every listener hears every other unmuted participant and not themselves.
 /// </summary>
 /// <remarks>

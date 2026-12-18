@@ -3,6 +3,9 @@
 Measured results for SpatialAudioServer, oldest first. The decisions taken from them are recorded in
 [PLAN.md](../PLAN.md); how to run the server is in [running-from-source.md](running-from-source.md).
 
+`pairchains`, the first mix engine (one chain of elements per source/listener pair), was removed in December 2026
+([#42](https://github.com/JakDaniels/SpatialAudioServer/issues/42)); its results stay here as the reason why.
+
 ## How the numbers are made
 
 - **Load tool:** `src/SpatialAudioServer.LoadTest` (a self-contained Linux build goes in `scripts/loadtest-linux-x64/`: `scripts/build-loadtest.sh`).

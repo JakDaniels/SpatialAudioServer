@@ -27,7 +27,7 @@ public sealed class EngineSelectionTests : IDisposable
         var status = await (await server.CreateAuthedClient().GetAsync("/api/status")).Read<StatusResponse>();
 
         Assert.Equal(MixEngines.Default, status.DefaultEngine);
-        Assert.Contains(status.Engines, e => e.Name == "pairchains");
+        Assert.Contains(status.Engines, e => e.Name == "matrix-shared");
         Assert.Contains(status.Engines, e => e.Name == "matrix");
         Assert.All(status.Engines, e => Assert.False(string.IsNullOrWhiteSpace(e.Description)));
     }
@@ -38,15 +38,15 @@ public sealed class EngineSelectionTests : IDisposable
         using var server = Server(new Dictionary<string, string?> { ["Media:Engine"] = "matrix" });
         var client = server.CreateAuthedClient();
 
-        var chosen = await (await client.PostAsJsonAsync("/api/rooms", new { name = "A", engine = "pairchains" })).Read<RoomSnapshot>();
+        var chosen = await (await client.PostAsJsonAsync("/api/rooms", new { name = "A", engine = "matrix-shared" })).Read<RoomSnapshot>();
         var defaulted = await (await client.PostAsJsonAsync("/api/rooms", new { name = "B" })).Read<RoomSnapshot>();
-        var ensured = await (await client.PutAsJsonAsync("/api/rooms/by-external/region-c", new { engine = "pairchains" })).Read<RoomSnapshot>();
+        var ensured = await (await client.PutAsJsonAsync("/api/rooms/by-external/region-c", new { engine = "matrix-shared" })).Read<RoomSnapshot>();
 
-        Assert.Equal("pairchains", chosen.Engine);
+        Assert.Equal("matrix-shared", chosen.Engine);
         Assert.Equal("matrix", defaulted.Engine);
-        Assert.Equal("pairchains", ensured.Engine);
+        Assert.Equal("matrix-shared", ensured.Engine);
         var details = await client.GetFromJsonAsync<RoomDetails>($"/api/rooms/{chosen.Id}", Json.Options);
-        Assert.Equal("pairchains", details!.Engine);
+        Assert.Equal("matrix-shared", details!.Engine);
     }
 
     [Fact]
@@ -88,14 +88,16 @@ public sealed class EngineSelectionTests : IDisposable
                 .Read<RoomSnapshot>()).Id;
         }
         // A room stored by an older or newer server whose engine this one lacks.
-        new RoomStore(new Database(_dir.File("server.db"))).Insert(
-            new RoomRecord(Guid.NewGuid(), "Old", null, 8, null, DateTimeOffset.UtcNow, "retired-engine"));
+        var store = new RoomStore(new Database(_dir.File("server.db")));
+        store.Insert(new RoomRecord(Guid.NewGuid(), "Old", null, 8, null, DateTimeOffset.UtcNow, "pairchains")); // removed after 0.6.3
+        store.Insert(new RoomRecord(Guid.NewGuid(), "Old spatial", null, 8, null, DateTimeOffset.UtcNow, "pairchains", Spatial: true));
 
         using var restarted = Server();
         var rooms = (await restarted.CreateAuthedClient().GetFromJsonAsync<List<RoomSnapshot>>("/api/rooms", Json.Options))!;
 
         Assert.Equal("matrix", rooms.Single(r => r.Id == roomId).Engine);
         Assert.Equal(MixEngines.Default, rooms.Single(r => r.Name == "Old").Engine);
+        Assert.Equal("matrix", rooms.Single(r => r.Name == "Old spatial").Engine); // the spatial default
     }
 
     [Fact]

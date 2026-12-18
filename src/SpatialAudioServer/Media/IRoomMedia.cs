@@ -73,7 +73,7 @@ public sealed record ParticipantLiveStats(Guid Id, double? LevelDb, ConnectionSt
 public sealed record RoomLiveStats(RoomMediaStats Media, IReadOnlyList<ParticipantLiveStats> Participants);
 
 /// <param name="MixedPairs">(source, listener) pairs being mixed.</param>
-/// <param name="Counters">Engine-specific: e.g. encoders, talkers, clusters (matrix-shared), chains (pairchains).</param>
+/// <param name="Counters">Engine-specific: e.g. encoders, talkers, clusters (matrix-shared).</param>
 /// <param name="Running">The room's pipeline exists. It runs only while the room has participants (and for
 /// Media:IdleRoomTimeout after the last one leaves).</param>
 public sealed record RoomMediaStats(string Engine, bool Spatial, int MixedPairs, IReadOnlyDictionary<string, long> Counters, bool Running = true);

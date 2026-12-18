@@ -74,12 +74,13 @@ public sealed class RoomManager(
             joinTokens.DeleteAll();
             foreach (var record in rooms.All())
             {
+                var fallback = record.Spatial ? mediaOptions.Value.SpatialEngine : DefaultEngine;
                 if (record.Engine is { } engine && !MixEngines.Exists(engine))
                 {
                     log.LogWarning("Room {RoomId} uses mix engine '{Engine}', which this server does not have; using {Default}",
-                        record.Id, engine, DefaultEngine);
+                        record.Id, engine, fallback);
                 }
-                _rooms[record.Id] = new Room(record, DefaultEngine);
+                _rooms[record.Id] = new Room(record, fallback);
             }
             restored = _rooms.Values.Select(r => r.Snapshot()).ToList();
             log.LogInformation("Restored {Rooms} rooms; closed {Sessions} sessions left open by the previous run",

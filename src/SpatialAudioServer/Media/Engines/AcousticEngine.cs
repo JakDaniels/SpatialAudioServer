@@ -265,7 +265,7 @@ internal sealed class AcousticEngine : IMixEngine
             return;
         }
         var id = ShortId(participantId);
-        var decoder = OpusDecoder($"ingress-{id}", "F32LE");
+        var decoder = OpusDecoder($"ingress-{id}");
         Add(Pipeline, decoder);
         var meter = _levels[participantId] = new LevelMeter();
         var src = decoder.GetStaticPad("src");

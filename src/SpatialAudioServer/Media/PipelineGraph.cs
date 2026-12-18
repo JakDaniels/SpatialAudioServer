@@ -61,8 +61,6 @@ internal static partial class PipelineGraphReader
         ["opusenc"] = ["bitrate", "complexity", "frame-size"],
         ["rtpopuspay"] = ["pt"],
         ["capsfilter"] = ["caps"],
-        ["audioamplify"] = ["amplification"],
-        ["audiopanorama"] = ["panorama"],
     };
 
     public static PipelineGraph Read(Pipeline pipeline, string engine, IReadOnlyCollection<Guid> participants, Guid roomId,
@@ -117,13 +115,13 @@ internal static partial class PipelineGraphReader
         {
             case "webrtc":
                 return Of("webrtc", rest);
-            case "ingress" or "tee" or "noslot":
+            case "ingress" or "noslot":
                 return Of("decode", rest);
             case "interleave" or "roomtee" or "silencecaps" or "acoustic":
                 return Room();
             case "silence":
                 return rest == roomShort ? Room() : Of("listener", rest);
-            case "mix" or "egress" or "sel" or "pay":
+            case "egress" or "sel" or "pay":
                 return Of("listener", rest);
             case "cq":
                 return Of("listener", rest.Split('-')[0]);
@@ -131,8 +129,6 @@ internal static partial class PipelineGraphReader
                 return Of("personal", rest);
             case "cenc" or "ctee":
                 return Cluster(rest);
-            case "chain": // chain-{source}-{listener}: part of the listener's mix
-                return rest.Split('-') is [_, var listener] ? Of("listener", listener) : Other();
             case "q" or "matrix":
                 if (rest.StartsWith("p-", StringComparison.Ordinal))
                 {

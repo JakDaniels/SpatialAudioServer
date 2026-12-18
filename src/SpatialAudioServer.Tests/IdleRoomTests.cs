@@ -62,8 +62,8 @@ public sealed class IdleRoomTests() : MediaTestBase(
     {
         var room = await CreateRoomAsync();
         var clients = new List<LoadTest.FakeClient> { await JoinAsync(room.Id, 0), await JoinAsync(room.Id, 1) };
-        var changed = await (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}", new { engine = "pairchains" })).Read<Rooms.RoomSnapshot>();
-        Assert.Equal("pairchains", changed.Engine);
+        var changed = await (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}", new { engine = "matrix" })).Read<Rooms.RoomSnapshot>();
+        Assert.Equal("matrix", changed.Engine);
         Assert.Equal(room.Engine, changed.InUse?.Engine); // people are in it: the running media keeps its engine
         Assert.Equal(room.Engine, (await (await Api.GetAsync($"/api/rooms/{room.Id}/media")).Read<RoomMediaStats>()).Engine);
         AssertHears(await SettleAndMeasureAsync(clients, Others(clients)), Others(clients));
@@ -75,7 +75,7 @@ public sealed class IdleRoomTests() : MediaTestBase(
         await WaitUntilAsync(() => !Media.IsRunning(room.Id), TimeSpan.FromSeconds(0.5)); // at once, not after the idle timeout
 
         var again = new List<LoadTest.FakeClient> { await JoinAsync(room.Id, 2), await JoinAsync(room.Id, 3) };
-        Assert.Equal("pairchains", (await (await Api.GetAsync($"/api/rooms/{room.Id}/media")).Read<RoomMediaStats>()).Engine);
+        Assert.Equal("matrix", (await (await Api.GetAsync($"/api/rooms/{room.Id}/media")).Read<RoomMediaStats>()).Engine);
         Assert.Null((await (await Api.GetAsync($"/api/rooms/{room.Id}")).Read<Rooms.RoomSnapshot>()).InUse);
         AssertHears(await SettleAndMeasureAsync(again, Others(again)), Others(again));
 
@@ -85,7 +85,7 @@ public sealed class IdleRoomTests() : MediaTestBase(
             await client.LeaveAsync(Signal);
         }
         Assert.True(Media.IsRunning(room.Id));
-        (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}", new { engine = "matrix" })).EnsureSuccessStatusCode();
+        (await Api.PatchAsJsonAsync($"/api/rooms/{room.Id}", new { engine = "matrix-shared" })).EnsureSuccessStatusCode();
         Assert.False(Media.IsRunning(room.Id));
     }
 

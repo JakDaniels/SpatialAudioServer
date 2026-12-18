@@ -19,9 +19,6 @@ public static class MixEngines
 
     private static readonly Dictionary<string, Entry> Registry = new(StringComparer.Ordinal)
     {
-        [PairChainsEngine.Name] = new(
-            "Per (source, listener) chain: tee → queue → audioamplify → audiopanorama → listener audiomixer → opusenc.",
-            ctx => new PairChainsEngine(ctx)),
         [MatrixEngine.Name] = new(
             "One audiointerleave per room (a fixed channel slot per participant) → tee → per listener queue → " +
             "audiomixmatrix (slots × stereo gain matrix; own slot zeroed) → opusenc. No per-pair elements.",

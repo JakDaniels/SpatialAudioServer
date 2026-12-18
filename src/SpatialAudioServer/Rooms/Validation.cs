@@ -11,7 +11,7 @@ internal sealed class Validation
     public const int MaxNameLength = 200;
     public const int MaxExternalIdLength = 200;
     public const int MaxMetadataBytes = 16 * 1024;
-    public const double MaxGain = 4.0; // audioamplify headroom; 1.0 = unity
+    public const double MaxGain = 4.0; // 1.0 = unity
 
     private readonly Dictionary<string, string[]> _errors = [];
 
