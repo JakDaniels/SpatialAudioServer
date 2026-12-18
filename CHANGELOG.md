@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: long external ids wrap in the admin page's rooms table, so the Delete buttons are in view without scrolling sideways.
+
 ## 0.6.3 (2026-11-29)
 
 - Server: an acoustic room that does not set its air absorption gets the room's own (0.6 dB/m outdoors, 0.15 in a room; needs acousticmultimixer 0.4.0), and the admin page shows the value in effect.

@@ -124,6 +124,12 @@ function formatUptime(seconds) {
 
 // ---------------------------------------------------------------------------------------------- rooms
 
+// An external id that may wrap after each ":" and nowhere else (a UUID stays whole): "parcel:<uuid>:<uuid>" on one line
+// makes the table wider than the page and hides the Delete buttons.
+function externalIdHtml(id) {
+  return (id ?? "").split(/(?<=:)/).map(part => `<span>${escapeHtml(part)}</span>`).join("<wbr>");
+}
+
 async function loadRooms() {
   try {
     state.rooms = await request("GET", "/api/rooms");
@@ -137,8 +143,8 @@ async function loadRooms() {
         <td>${escapeHtml(r.inUse?.engine ?? r.engine)}${r.inUse && r.inUse.engine !== r.engine
           ? `<div class="hint">→ ${escapeHtml(r.engine)} when empty</div>` : ""}</td>
         <td class="num">${r.participantCount} / ${r.maxParticipants}</td>
-        <td class="id">${escapeHtml(r.externalId ?? "")}</td>
-        <td>${dateTime(r.createdAt)}</td>
+        <td class="id external">${externalIdHtml(r.externalId)}</td>
+        <td class="created">${dateTime(r.createdAt)}</td>
         <td><button class="small danger" type="button" data-delete="${r.id}">Delete</button></td>
       </tr>`).join("");
 }

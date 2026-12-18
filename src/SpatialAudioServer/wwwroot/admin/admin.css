@@ -30,6 +30,8 @@ td.num { font-variant-numeric: tabular-nums; }
 tbody tr.selected { background: var(--code); }
 tbody tr.clickable { cursor: pointer; }
 tbody tr.clickable:hover { background: var(--code); }
+td.external, td.created { white-space: normal; }
+td.external span { white-space: nowrap; }
 .id { color: var(--muted); font-size: .78rem; font-family: ui-monospace, monospace; }
 .tag { font-size: .75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 .45rem; color: var(--muted); margin-left: .3rem; }
 
