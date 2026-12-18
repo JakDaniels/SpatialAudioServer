@@ -163,7 +163,7 @@ are made and released: [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Status
 
 Working and being tested, but young: so far it has run on home and office networks and on test grids, not yet on a
-busy public internet host. Done: the server and its rooms, all four ways of mixing, room acoustics, the admin page,
+busy public internet host. Done: the server and its rooms, all three ways of mixing, room acoustics, the admin page,
 the test web page, settings for internet hosting, and Second Life viewer support through the OpenSimulator add-on
 (region and parcel voice, neighbouring regions, group and one-to-one calls, web users and bots shown in-world).
 Still to come: ringing people on other simulators, and voice agents. [PLAN.md](PLAN.md) has the full plan;

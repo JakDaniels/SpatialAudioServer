@@ -16,7 +16,7 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   `dotnet test src` runs 23 tests; `dotnet run --project src/SpatialAudioServer` serves HTTP 5000 / HTTPS 5001;
   `dotnet run --project src/SpatialAudioServer -- apikey create <label>` makes a control-API key.
 - **Phase 2 (media core) stages A–D done:** mix-minus over real WebRTC, live join/leave/mute, load tool
-  (`src/SpatialAudioServer.LoadTest`), and pluggable mix engines (`Media/Engines/`, chosen per room): `pairchains`,
+  (`src/SpatialAudioServer.LoadTest`), and pluggable mix engines (`Media/Engines/`, chosen per room):
   `matrix` (audiointerleave + per-listener audiomixmatrix) and `matrix-shared` (default: talkers get personal
   mixes, everyone else shares one encoder). Server Opus defaults: complexity 5, 40 ms frames.
   `dotnet test src` runs 65 tests, with the end-to-end suites run once per engine.
@@ -62,7 +62,7 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   `docs/running-from-prebuilt-binaries.md`, `running-from-source.md` and `configuration.md` (Linux + Windows).
   No Dockerfile for now. Windows run done 2026-11-14 (server + load tests pass; results in `docs/benchmarks.md`,
   which holds all benchmark numbers: keep PLAN.md to conclusions).
-  Parked: the intermittent pairchains test failures (#13); one unexplained test-host crash (PLAN.md Phase 5).
+  Parked: one unexplained test-host crash (PLAN.md Phase 5).
 
 - **Packaging and releases (PACKAGING-PLAN.md) done:** .deb/.rpm (Fedora) for x64 and arm64, Windows MSIs with
   their own GStreamer; `drafts.yml` (by hand, on develop) for test builds; merging a pull request develop → main
@@ -92,7 +92,7 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   os-webrtc-sas issues may need adding by hand (`gh project item-add 1 --owner JakDaniels --url …`).
 
 ## Key decisions (summary; PLAN.md is authoritative)
-- Server is the SDP answerer; Opus 48 kHz; mono in, stereo out; per-(source,listener) chain queue->audioamplify->audiopanorama->listener audiomixer.
+- Server is the SDP answerer; Opus 48 kHz; mono in, stereo out; mixing per room by a pluggable engine (the first, `pairchains`, was removed: #42).
 - Auth: API key for control API, one-time join token for client signalling, separate admin password for admin UI.
 - Room IDs server-generated UUIDs; rooms persist in SQLite until deleted. Max 16 rooms x 32 participants (absolute max), 4-8 cores.
 - Admin UI and test web client: static HTML/JS, no build step. Targets: Linux + Windows; evergreen browsers; LAN-only for now.

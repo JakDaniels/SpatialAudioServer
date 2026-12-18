@@ -108,7 +108,7 @@ internal sealed class RoomInterleave : IDisposable
             return new SourceSlot(sink, -1);
         }
 
-        var decoder = OpusDecoder($"ingress-{id}", "F32LE");
+        var decoder = OpusDecoder($"ingress-{id}");
         Add(_context.Pipeline, decoder);
         var src = decoder.GetStaticPad("src");
         var meter = _levels[participantId] = new LevelMeter();

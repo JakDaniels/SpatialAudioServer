@@ -31,7 +31,7 @@ scripts/setup-ubuntu.sh        # GStreamer + plugins, .NET SDK, sqlite3; prints 
 
    ```powershell
    gst-inspect-1.0 --version
-   foreach ($e in "webrtcbin","nicesrc","dtlssrtpenc","srtpenc","sctpenc","opusenc","opusdec","audiomixer","audiomixmatrix","audiointerleave","input-selector") {
+   foreach ($e in "webrtcbin","nicesrc","dtlssrtpenc","srtpenc","sctpenc","opusenc","opusdec","audiomixmatrix","audiointerleave","input-selector") {
      if (gst-inspect-1.0 $e 2>$null) { "ok      $e" } else { "MISSING $e" }
    }
    ```

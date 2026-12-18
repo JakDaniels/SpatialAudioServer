@@ -17,7 +17,7 @@ room per region and joins/removes avatars through this API) comes later, and not
 | Signalling | HTTP JSON offer/answer + trickle ICE per participant (same path for web and, later, SL viewer). Optional WebSocket for server→client events can be added later. |
 | Auth | API keys for the control API; `join` returns a short-lived one-time token the client uses for signalling (exchanged for a session token); a separate admin password for the admin UI. No end-user accounts. |
 | Audio | Opus 48 kHz. Mono in, **stereo out** (per-source gain and pan for every listener; centred unless the room is spatial). |
-| Mix topology | Per-listener mix-minus: a source is never mixed into its own listener's stream. Pluggable mix engines per room: `matrix-shared` (default), `matrix` (default for spatial rooms), `pairchains`. |
+| Mix topology | Per-listener mix-minus: a source is never mixed into its own listener's stream. Pluggable mix engines per room: `matrix-shared` (default), `matrix` (default for spatial rooms), `acoustic` (needs the acousticmultimixer plugin). |
 | Platforms | Linux and Windows, x64. |
 | Persistence | SQLite: rooms, API keys, tokens, event log, session history. |
 | Admin | Built-in web UI (static HTML/JS, no build step) served by the same process; so is the test web client. |
@@ -62,13 +62,14 @@ One `Pipeline` per room, created when the first participant joins. `RoomPipeline
   non-spatial room). Each listener has an `input-selector` over Opus frames (cluster | personal) → `rtpopuspay`, so
   switching keeps the RTP stream continuous. Encoders = talkers + clusters.
 
-**`pairchains`** (for comparison): per (source, listener) `queue` → `audioamplify` → `audiopanorama` → the
-listener's `audiomixer` (with a live silent source) → Opus encoder → `webrtcbin`. Chains grow as N(N−1).
+The first engine, `pairchains` (a chain of elements per source/listener pair, so N(N−1) chains), was an experiment
+that did not reach 32 people; removed in December 2026
+([#42](https://github.com/JakDaniels/SpatialAudioServer/issues/42)). Rooms saved with it load on the default engine.
 
 Why this shape:
 - Gain/pan are per (source, listener): what spatialisation needs (distance attenuation + azimuth); in the matrix
   engines they are matrix coefficients, so changing them touches no elements.
-- Mix-minus by construction: a listener's own slot is always off, and no self chain exists.
+- Mix-minus by construction: a listener's own slot is always off.
 
 Rules for the pipeline code:
 - Adding and removing branches while PLAYING uses pad probes (idle probe, unlink, release request pads, element to
@@ -280,7 +281,7 @@ tested without GStreamer.
      registered engine has no suites. Adding an engine = implement `IMixEngine`, register it in `MixEngines`, add
      the subclasses.
    - **Load tool**: `--engine a,b,…` runs the same load against each engine in turn and prints a comparison table.
-   - First engine: `pairchains` (the stage A–C design).
+   - First engine: `pairchains` (the stage A–C design; since removed, #42).
    - **`matrix` engine (user's design, 2026-11-12):** one `audiointerleave` per room → `tee` → per listener
      `queue` → `audiomixmatrix` (2 × slots gain matrix, own slot off) → Opus encoder. No per-pair elements; per-pair
      gain/pan are matrix coefficients. Constraints found in the 1.28 sources (`docs/reference/gstreamer`, git-ignored):
@@ -357,12 +358,6 @@ tested without GStreamer.
      Clients send RTP all the time, also when muted (silence or DTX frames); confirmed with Firestorm 7.2
      (2026-11-16: mic off for over a minute, both region connections stayed connected).
    - Still to do: TURN tested for real ([#11](https://github.com/JakDaniels/SpatialAudioServer/issues/11)). Browsers on the LAN: done (Firefox, Edge, headless Chrome).
-   - **Parked (pairchains only; [#13](https://github.com/JakDaniels/SpatialAudioServer/issues/13)):** the user expects pairchains won't be efficient enough, so its issues are parked;
-     it stays in the engine suites for comparison. A second intermittent case (2026-11-13, 1 in ~5 full runs):
-     `PairChainsSpatial.Sources_are_panned_…`, a source moved into range is never heard (4/4 reruns pass). Intermittent issue: 1 failure in ~6 full runs: in `Deleting_a_room_with_connected_participants` (pairchains), in
-     the fresh second room one direction (fake2 → fake3) never came up within 20 s while the other worked; 12/12
-     passes when re-run alone. Not yet diagnosed (candidates: a rare ingress/answer race, or interference from the
-     deleted room's teardown running concurrently).
    - **Parked: one test-host crash (2026-11-15).** One full run died with "Fatal error. Internal CLR error.
      (0x80131506)" and no other output, so the test it was in is unknown; the next three full runs passed (148/148).
      It came with the data channel work (handlers on viewers' SLData channels, server and fake clients), so that is
@@ -380,7 +375,7 @@ tested without GStreamer.
      `/api/*` accepts either, 401 (no redirect) without.
    - **Admin-only endpoints** (`/api/admin/…`): `events` (?room, ?before paging, ?limit), `rooms/{id}/sessions`,
      `rooms/{id}/live` (engine counters + per participant: input level dBFS, peak-held RMS from `RoomInterleave` for
-     both matrix engines, none for pairchains; webrtcbin get-stats: packets/bytes in and out, loss, jitter, RTT,
+     both matrix engines; webrtcbin get-stats: packets/bytes in and out, loss, jitter, RTT,
      client-reported loss, ICE candidate types), `rooms/{id}/graph` and `rooms/{id}/graph/element` (pipeline view,
      below), `rooms/{id}/graph.dot` (GStreamer's dump). get-stats is emitted on the room worker and the replies awaited off it, so a participant leaving
      meanwhile cannot free the element under the call.
@@ -471,8 +466,7 @@ tested without GStreamer.
      gain/mute multiplies in (`MixEngineContext.Render`).
    - Stereo law (`Rendering.Stereo`): constant power with the centre at unity on both sides, capped at 1 (centre
      1/1, hard left 1/0), so a centred source is exactly as loud as in a non-spatial room.
-   - Engines: `matrix` puts L/R rows in each listener's audiomixmatrix. `pairchains` sets audioamplify + audiopanorama
-     (switched to `method=simple`: the default psychoacoustic law had every centred source at half level).
+   - Engines: `matrix` puts L/R rows in each listener's audiomixmatrix.
    - `matrix-shared` now has **clusters** instead of one shared branch: listeners hearing the talkers the same way
      (quantised to `ClusterGainStepDb` 3 dB and `ClusterPanSteps` 8 per side) share a mix + encoder; non-spatial
      rooms always have exactly one. Clusters are re-keyed in place when all their listeners agree (no switch),
@@ -642,8 +636,7 @@ tested without GStreamer.
      2026-11-15): on a viewer's `j`, everyone in the room (`j {p:true}`, itself included) and `V` under its own
      UUID; `j`/`l` to listening viewers as others join and leave; every 200 ms the `p` (level × 128, −60…0 dBFS)
      and `v` (above `Media:VadThresholdDb`, with `VadHangoverMs`) that changed. Keys are avatar UUIDs; browsers and
-     bots (no UUID external id) are keyed by participant id and show as unknown avatars. Engines without input
-     levels (pairchains) send no `p`/`v`. **Neighbouring regions:** a viewer near a border connects to each nearby
+     bots (no UUID external id) are keyed by participant id and show as unknown avatars. **Neighbouring regions:** a viewer near a border connects to each nearby
      region's room; its `j` has `p: true` only in the room of the region it stands in (sent again when that changes;
      the mic is live only there), and a viewer lists people only from `j {p:true}`. So an avatar is announced only
      in its primary room and withdrawn (`l`) when it stops being primary there; browsers and bots are always primary.
@@ -766,7 +759,7 @@ tested without GStreamer.
        mute, `ug` per-peer volume; (2) write to it, keyed by avatar UUID: `j`/`l` on join and leave, `p` level and `v`
        speaking at a modest rate, `m` when muted by us, `V` version to the joiner (white dots, speaker list,
        indicators); (3) **per-listener mute and volume of one source** on top of the spatial gain (matrix
-       coefficients; pairchains' amplify); (4) SL rooms in **global coordinates**, so neighbouring regions' rooms
+       coefficients); (4) SL rooms in **global coordinates**, so neighbouring regions' rooms
        agree (a viewer also connects to nearby regions as a non-primary listener); (5) match SL's distance model.
      - **Testing:** viewer-style fake clients extended to send and check SLData messages; then OpenSim standalone +
        Firestorm: one region with two avatars; parcel voice and voice-off parcels; crossing into a neighbouring

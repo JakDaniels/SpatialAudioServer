@@ -89,9 +89,9 @@ public sealed class ControlApiTests : IDisposable
             id = room.Id;
 
             // Empty: the change is in use at once.
-            var empty = await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { engine = "pairchains", spatialProfile = "meeting" }))
+            var empty = await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { engine = "matrix-shared", spatialProfile = "meeting" }))
                 .Read<RoomSnapshot>();
-            Assert.Equal(("pairchains", "meeting"), (empty.Engine, empty.SpatialProfile));
+            Assert.Equal(("matrix-shared", "meeting"), (empty.Engine, empty.SpatialProfile));
             Assert.Null(empty.InUse);
 
             // Someone in it: stored, but the media keeps what it started with until the room is empty.
@@ -99,9 +99,9 @@ public sealed class ControlApiTests : IDisposable
             var busy = await (await client.PatchAsJsonAsync($"/api/rooms/{id}", new { engine = "matrix", spatialProfile = "default" }))
                 .Read<RoomSnapshot>();
             Assert.Equal(("matrix", (string?)null), (busy.Engine, busy.SpatialProfile));
-            Assert.Equal(new RoomInUse("pairchains", "meeting"), busy.InUse);
+            Assert.Equal(new RoomInUse("matrix-shared", "meeting"), busy.InUse);
             var details = await client.GetFromJsonAsync<JsonObject>($"/api/rooms/{id}");
-            Assert.Equal("pairchains", (string?)details!["inUse"]?["engine"]);
+            Assert.Equal("matrix-shared", (string?)details!["inUse"]?["engine"]);
 
             (await client.DeleteAsync($"/api/rooms/{id}/participants/{join.ParticipantId}")).EnsureSuccessStatusCode();
             Assert.Null((await client.GetFromJsonAsync<RoomSnapshot>($"/api/rooms/{id}", Json.Options))!.InUse);

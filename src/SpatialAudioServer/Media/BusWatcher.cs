@@ -11,7 +11,7 @@ namespace SpatialAudioServer.Media;
 /// </summary>
 /// <remarks>
 /// Latency handling is essential here, not cosmetic. Elements are added to pipelines that are already PLAYING
-/// (endpoints, ingress, chains), and each addition posts LATENCY; the application must then call
+/// (endpoints, ingress, listener branches), and each addition posts LATENCY; the application must then call
 /// <c>gst_bin_recalculate_latency</c>. Without it the RTP sessions cannot compute running times ("Can't determine
 /// running time for this packet without knowing configured latency") and receive paths can stall entirely.
 /// </remarks>

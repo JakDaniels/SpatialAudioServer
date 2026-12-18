@@ -18,6 +18,6 @@ sudo apt-get install -y dotnet-sdk-10.0 || sudo apt-get install -y dotnet-sdk-8.
 echo "--- versions"
 dotnet --version
 gst-inspect-1.0 --version
-for e in webrtcbin audiomixer opusenc opusdec rtpopuspay rtpopusdepay audiopanorama audioamplify level; do
+for e in webrtcbin audiointerleave audiomixmatrix opusenc opusdec rtpopuspay rtpopusdepay level; do
   gst-inspect-1.0 "$e" >/dev/null 2>&1 && echo "ok   $e" || echo "MISSING $e"
 done

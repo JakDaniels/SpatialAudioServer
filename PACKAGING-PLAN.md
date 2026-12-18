@@ -141,10 +141,10 @@ release of ours). On Linux the distribution updates GStreamer, so Linux packages
   1.28.x runtime (URL and SHA-256 in the workflow), copies the DLLs and plugins we need into the build, and WiX
   harvests them into the MSI (`<install dir>\gstreamer\`).
 - **The plugin list:**
-  - core and base: `coreelements`, `audioconvert`, `audioresample`, `audiomixer`, `audiotestsrc`, `volume`;
+  - core and base: `coreelements`, `audioconvert`, `audioresample`, `audiomixer` (for `audiointerleave`), `audiotestsrc`, `volume`;
   - `opus`; `rtp`, `rtpmanager`, `srtp`, `dtls`;
   - `webrtc`, `nice`;
-  - `audiomixmatrix`, `interleave`, `level`, `audiofx` (panorama, amplify);
+  - `audiomixmatrix`, `interleave`, `level`;
   - for the load tool also its decoders: `playback`, `wavparse`, and whatever it needs for audio files.
 
   Plus their DLL dependencies (glib, gobject, libnice, openssl, libsrtp, opus, …), found by walking the imports, not

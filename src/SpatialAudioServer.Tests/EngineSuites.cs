@@ -16,11 +16,6 @@ public interface IEngineUnderTest
 
 // To test a new engine: add a marker type and one subclass per suite. EngineCoverageTests fails until you do.
 
-public sealed class PairChains : IEngineUnderTest
-{
-    public static string Name => "pairchains";
-}
-
 public sealed class Matrix : IEngineUnderTest
 {
     public static string Name => "matrix";
@@ -38,12 +33,6 @@ public sealed class Acoustic : IEngineUnderTest
 }
 
 [Collection("media")]
-public sealed class PairChainsMix : MixSuite<PairChains>;
-
-[Collection("media")]
-public sealed class PairChainsMixChanges : MixChangeSuite<PairChains>;
-
-[Collection("media")]
 public sealed class MatrixMix : MixSuite<Matrix>;
 
 [Collection("media")]
@@ -56,16 +45,10 @@ public sealed class MatrixSharedMix : MixSuite<MatrixShared>;
 public sealed class MatrixSharedMixChanges : MixChangeSuite<MatrixShared>;
 
 [Collection("media")]
-public sealed class PairChainsSpatial : SpatialSuite<PairChains>;
-
-[Collection("media")]
 public sealed class MatrixSpatial : SpatialSuite<Matrix>;
 
 [Collection("media")]
 public sealed class MatrixSharedSpatial : SpatialSuite<MatrixShared>;
-
-[Collection("media")]
-public sealed class PairChainsGraph : GraphSuite<PairChains>;
 
 [Collection("media")]
 public sealed class MatrixGraph : GraphSuite<Matrix>;
