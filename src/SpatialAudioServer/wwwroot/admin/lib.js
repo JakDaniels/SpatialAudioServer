@@ -27,12 +27,14 @@ export class HttpError extends Error {
 /** What admin.js does when the server says the session has ended. */
 export const session = { ended: () => {} };
 
-export async function request(method, path, body) {
+/** signal: an AbortSignal, to give the request up (it then throws an AbortError). */
+export async function request(method, path, body, signal) {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
+    signal,
   });
   if (response.status === 401 && !path.startsWith("/api/admin/login")) {
     session.ended();

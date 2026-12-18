@@ -4,6 +4,9 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the admin page opens on a dashboard: how busy the server and its machine are, people, rooms, voice data and poor connections (every 2 s), what needs attention, the busiest rooms, and graphs of the last hour, day, week, month and year. The load is recorded all the time, with the highest values kept, so a busy moment nobody was watching can be found afterwards; a click on it shows the events at that time.
+- Server: the event log records when the server starts (with its version) and stops; events older than a year are deleted (`Storage:KeepEventsFor`, 0 keeps them for ever).
+- Server: the admin page's searches and figures are worked out on low-priority threads, so they give way to the audio on a busy machine; a search that is no longer wanted stops.
 - Server: the admin page has a menu and separate pages for the rooms, each room and the events, each with its own address, so Back, reload and bookmarks work. A room has tabs for its participants, acoustics and history, with who is talking now always in view above them.
 - Server: the admin page's Events list can be filtered by time, room (deleted ones too), event type, participant and detail, and is shown in pages (25 events by default); `GET /api/admin/events` takes the filters and returns a page with the number of matches.
 

@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The admin pages: one HTML page that swaps its content. The part of the address after "#" says which page is shown
-// (#/rooms, #/rooms/<id>/acoustics, #/events…), so Back, reload and bookmarks work. Here: signing in, the menu, the
+// (#/dashboard, #/rooms/<id>/acoustics, #/events…), so Back, reload and bookmarks work. Here: signing in, the menu, the
 // status line and choosing the page. Each page is a module with show(parameters) and hide(), and refreshes what it shows
 // only while it is shown; they use the control API (/api/rooms…) and the admin-only endpoints (/api/admin/…).
 //
 // To add a page: a <section class="page" id="page-…"> and a menu entry in index.html, a module, and its address in find().
 
 import { $, poll, request, server, session } from "./lib.js";
+import * as dashboard from "./dashboard.js";
 import * as events from "./events.js";
 import * as room from "./room.js";
 import * as rooms from "./rooms.js";
@@ -25,6 +26,7 @@ function find(hash) {
   let parts;
   try { parts = path.split("/").filter(Boolean).map(decodeURIComponent); } catch { return null; }
   const [first, id, tab] = parts;
+  if (first === "dashboard" && parts.length === 1) return { page: dashboard, section: "dashboard", menu: "dashboard", key: "dashboard" };
   if (first === "rooms" && parts.length === 1) return { page: rooms, section: "rooms", menu: "rooms", key: "rooms" };
   if (first === "rooms" && parts.length <= 3) return { page: room, section: "room", menu: "rooms", key: `room ${id}`, params: { id, tab } };
   if (first === "events" && parts.length === 1) {
@@ -36,7 +38,7 @@ function find(hash) {
 function navigate() {
   if (!signedIn) return; // the address is kept, and opened after signing in
   const next = find(location.hash);
-  if (!next) { location.replace("#/rooms"); return; }
+  if (!next) { location.replace("#/dashboard"); return; }
   const previous = current;
   if (previous && previous.page !== next.page) previous.page.hide();
   current = next;

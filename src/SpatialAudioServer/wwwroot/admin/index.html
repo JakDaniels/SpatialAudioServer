@@ -32,10 +32,56 @@
 
   <div id="app" class="shell" hidden>
   <nav id="menu" aria-label="Pages">
+    <a href="#/dashboard" data-menu="dashboard">Dashboard</a>
     <a href="#/rooms" data-menu="rooms">Rooms</a>
     <a href="#/events" data-menu="events">Events</a>
   </nav>
   <div class="pages">
+    <section class="page" id="page-dashboard" hidden>
+      <div class="section-head"><h2 tabindex="-1">Dashboard</h2><span class="warn" id="dashboardUpdated" role="status"></span></div>
+      <div id="tiles">
+        <div class="card tile" data-tile="machineCpu"><div class="label">Processors busy</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="memory"><div class="label">Memory of this server</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="people"><div class="label">People in rooms</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="rooms"><div class="label">Rooms in use</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="netOut"><div class="label">Voice data sent</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+        <div class="card tile" data-tile="poor"><div class="label">Poor connections</div><div class="value">–</div><div class="note"></div><div class="highest"></div></div>
+      </div>
+      <div class="pair">
+        <div class="card"><h3>Needs attention</h3><div id="problems"></div></div>
+        <div class="card">
+          <h3>Busiest rooms</h3>
+          <div class="table-wrap"><table id="busiestRooms">
+            <thead><tr><th>Room</th><th>People</th><th>Talking</th><th title="Poor connections">Poor</th><th>Voice in / out</th></tr></thead><tbody></tbody>
+          </table></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="section-head">
+          <h3>Load over time</h3>
+          <fieldset id="loadRange" class="choice"><legend>Last</legend><label><input type="radio" name="loadRange" value="hour"> Hour</label><label><input type="radio" name="loadRange" value="day"> Day</label><label><input type="radio" name="loadRange" value="week"> Week</label><label><input type="radio" name="loadRange" value="month"> Month</label><label><input type="radio" name="loadRange" value="year"> Year</label></fieldset>
+        </div>
+        <p class="hint">Line: average. Light band: up to the highest. ▲ on the axis: the server started. Click a point for the events at that time.</p>
+        <div id="charts"></div>
+        <details id="loadTable"><summary>As a table</summary>
+          <p class="hint">Averages, with the highest in brackets where it differs.</p>
+          <div class="table-wrap tall"><table id="loadRows"><thead></thead><tbody></tbody></table></div>
+        </details>
+      </div>
+      <div class="pair">
+        <div class="card">
+          <div class="section-head"><h3>Recent events</h3><a href="#/events">All events</a></div>
+          <div class="table-wrap"><table id="recentEvents"><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>Server</h3>
+          <dl id="serverFacts" class="facts"></dl>
+          <h3>API keys</h3>
+          <div class="table-wrap"><table id="keyUse"><thead><tr><th>Label</th><th>Last used</th><th>Expires</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
     <section class="page card" id="page-rooms" hidden>
       <div class="section-head">
         <h2 tabindex="-1">Rooms</h2>

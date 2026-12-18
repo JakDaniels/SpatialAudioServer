@@ -39,10 +39,27 @@ public sealed class ActivityLog(Database database, TimeProvider time)
     public IReadOnlyList<EventRecord> RecentEvents(int limit = 100, Guid? roomId = null) =>
         Events(new EventFilter(Room: roomId), new EventPosition(), limit).Events;
 
-    /// <summary>One page of the events that match <paramref name="filter"/>.</summary>
-    public EventPage Events(EventFilter filter, EventPosition position, int limit)
+    /// <summary>
+    /// One page of the events that match <paramref name="filter"/>. Searching a long log may take seconds:
+    /// <paramref name="cancel"/> stops it in the middle.
+    /// </summary>
+    public EventPage Events(EventFilter filter, EventPosition position, int limit, CancellationToken cancel = default)
     {
         using var connection = database.Open();
+        using var interrupt = cancel.Register(() => SQLitePCL.raw.sqlite3_interrupt(connection.Handle));
+        try
+        {
+            return Events(connection, filter, position, limit, cancel);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) when (cancel.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancel);
+        }
+    }
+
+    private static EventPage Events(
+        Microsoft.Data.Sqlite.SqliteConnection connection, EventFilter filter, EventPosition position, int limit, CancellationToken cancel)
+    {
         connection.CreateFunction("contains_text", (string? text, string part) =>
             text?.Contains(part, StringComparison.OrdinalIgnoreCase) == true, isDeterministic: true);
         using var transaction = connection.BeginTransaction(deferred: true); // the page and the counts from one moment
@@ -61,6 +78,7 @@ public sealed class ActivityLog(Database database, TimeProvider time)
 
         List<EventRecord> Read(EventPosition at)
         {
+            cancel.ThrowIfCancellationRequested(); // an interruption between two queries stops neither
             var ascending = at.Oldest || at.After is not null;
             var edge = at.Before is not null ? "e.id < $edge" : at.After is not null ? "e.id > $edge" : null;
             using var command = connection.CreateCommand();
@@ -93,6 +111,7 @@ public sealed class ActivityLog(Database database, TimeProvider time)
 
         (int Newer, int Total) Count(long first)
         {
+            cancel.ThrowIfCancellationRequested();
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "SELECT COALESCE(SUM(e.id > $first), 0), COUNT(*) FROM events e" + Matching(command, filter, null);
@@ -177,6 +196,21 @@ public sealed class ActivityLog(Database database, TimeProvider time)
         text.All(char.IsAscii) && text.IndexOfAny(['%', '_']) < 0
             ? $"({value}) LIKE '%' || {parameter} || '%'"
             : $"contains_text({value}, {parameter})";
+
+    /// <summary>
+    /// Deletes up to <paramref name="limit"/> events from before a time; returns how many. A room's creation stays as long
+    /// as the room or any later event of it: the log takes the names of rooms from there (<see cref="FilterChoices"/>).
+    /// </summary>
+    public int DeleteEvents(DateTimeOffset before, int limit)
+    {
+        using var connection = database.Open();
+        using var command = connection.Command(
+            "DELETE FROM events WHERE id IN (SELECT e.id FROM events e WHERE e.at < $before AND NOT (e.kind = 'room.created' AND " +
+            "(EXISTS (SELECT 1 FROM rooms r WHERE r.id = e.room_id) OR EXISTS (SELECT 1 FROM events l WHERE l.room_id = e.room_id AND l.at >= $before))) " +
+            "ORDER BY e.at LIMIT $limit)",
+            ("$before", ToDb(before)), ("$limit", limit));
+        return command.ExecuteNonQuery();
+    }
 
     /// <summary>The event types and rooms there are events of, by name.</summary>
     public EventFilterChoices FilterChoices()

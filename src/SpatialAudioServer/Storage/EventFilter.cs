@@ -11,7 +11,12 @@ namespace SpatialAudioServer.Storage;
 /// <param name="Text">Anywhere in the detail as the admin page shows it (<see cref="EventRecord.Text"/>); case is ignored.</param>
 public sealed record EventFilter(
     Guid? Room = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<string>? Kinds = null,
-    string? Participant = null, string? Text = null);
+    string? Participant = null, string? Text = null)
+{
+    /// <summary>Lets every event through.</summary>
+    public bool IsEmpty => Room is null && From is null && To is null && Kinds is not { Count: > 0 }
+        && string.IsNullOrWhiteSpace(Participant) && string.IsNullOrWhiteSpace(Text);
+}
 
 /// <summary>
 /// Which page of the matching events: the newest, unless one of these is set. Pages are found by event id, not by

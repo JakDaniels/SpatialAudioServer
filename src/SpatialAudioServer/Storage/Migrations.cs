@@ -126,6 +126,25 @@ internal static class Migrations
         CREATE INDEX ix_events_room ON events(room_id);
         CREATE INDEX ix_events_participant ON events(participant_id);
         """,
+
+        // 13: the load over time (Monitoring/LoadHistory): an average and a highest value per metric and step of time.
+        """
+        CREATE TABLE load_history (
+            step        INTEGER NOT NULL, -- seconds the row covers
+            at          INTEGER NOT NULL, -- its start, Unix seconds
+            samples     INTEGER NOT NULL, -- 10-second readings it was made from
+            cpu         REAL, cpu_max REAL,
+            machine_cpu REAL, machine_cpu_max REAL,
+            memory      REAL, memory_max REAL,
+            people      REAL, people_max REAL,
+            talking     REAL, talking_max REAL,
+            rooms       REAL, rooms_max REAL,
+            net_in      REAL, net_in_max REAL,
+            net_out     REAL, net_out_max REAL,
+            poor        REAL, poor_max REAL,
+            PRIMARY KEY (step, at)
+        ) WITHOUT ROWID;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

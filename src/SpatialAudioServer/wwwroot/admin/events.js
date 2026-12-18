@@ -13,11 +13,12 @@ const NO_FILTERS = { range: "", from: "", to: "", room: "", kinds: [], participa
 
 const events = {
   filters: { ...NO_FILTERS }, // room: "" = all, else a room id
-  linked: false,              // opened for one room (#/events?room=…): the remembered filters are left as they are
+  linked: false,              // opened by a link to certain events (#/events?room=…): the remembered filters are left as they are
   pageSize: 25,
   page: null,                 // the page shown: { events, newer, total }
   newest: true,               // showing the newest page
   request: 0,                 // the latest request; answers to earlier ones are dropped
+  abort: null,                // gives it up, so that the server stops searching
   loading: false,             // it has not been answered yet
   choices: { kinds: [], rooms: [] },
 };
@@ -25,15 +26,15 @@ const events = {
 let stop = [];
 let eventTyping = null;
 
-/** With ?room=<id> in the address: that room's events, whatever filters are remembered. */
+/** With ?room=<id>, ?from= and ?to= (local times, to the minute) or ?kind= in the address: those events, whatever filters are remembered. */
 export function show(params) {
   hide();
   setTitle("Events");
-  const room = params.get("room");
-  events.linked = room !== null;
+  events.linked = ["room", "from", "to", "kind"].some(name => params.has(name));
   const saved = readStore();
   if ([25, 50, 100, 200].includes(saved.pageSize)) events.pageSize = saved.pageSize;
-  events.filters = { ...NO_FILTERS, kinds: [], room: room ?? "" };
+  const from = params.get("from") ?? "", to = params.get("to") ?? "";
+  events.filters = { ...NO_FILTERS, range: from || to ? "custom" : "", from, to, room: params.get("room") ?? "", kinds: params.getAll("kind") };
   if (!events.linked) restoreFilters(saved);
   events.page = null;
   events.newest = true;
@@ -49,6 +50,8 @@ export function hide() {
   for (const end of stop) end();
   stop = [];
   clearTimeout(eventTyping);
+  events.request++;
+  events.abort?.abort();
   $("eventKinds").open = false;
 }
 
@@ -179,10 +182,12 @@ async function loadEvents(page) {
   else if (page === "oldest") params.set("oldest", "true");
   else if (!page) params.set("before", shown[0].id + 1); // the same rows again
   const request_ = ++events.request;
+  events.abort?.abort();
+  events.abort = new AbortController();
   events.loading = true;
   let result;
   try {
-    result = await request("GET", `/api/admin/events?${params}`);
+    result = await request("GET", `/api/admin/events?${params}`, undefined, events.abort.signal);
   } catch (e) {
     if (request_ === events.request && e.status !== 401) $("eventPosition").textContent = `Could not load the events: ${e.message}`;
     return;
@@ -223,6 +228,7 @@ function showEventPosition() {
 /** The filters or the page size changed: back to the newest page. */
 function eventsChanged() {
   storeEvents();
+  showAddress();
   showFiltered();
   events.newest = true;
   loadEvents("newest");
@@ -240,22 +246,25 @@ function onEventFilter(event) {
   } else {
     const changed = { eventRange: "range", eventFrom: "from", eventTo: "to", eventParticipant: "participant", eventText: "text" }[control.id];
     if (changed) f[changed] = control.value;
-    else if (control.id === "eventRoom") chooseRoom(control.value);
+    else if (control.id === "eventRoom") f.room = control.value;
   }
   showFiltered();
   clearTimeout(eventTyping);
   eventTyping = setTimeout(eventsChanged, control.matches("input:not([type=checkbox])") ? 300 : 0); // once typing pauses
 }
 
-function chooseRoom(id) {
-  events.filters.room = id;
-  if (events.linked) history.replaceState(null, "", `#/events?room=${encodeURIComponent(id)}`); // the address says what is shown
+/** After a link, the address goes on saying what is shown (but for the two text filters). */
+function showAddress() {
+  if (!events.linked) return;
+  const f = events.filters, params = new URLSearchParams({ room: f.room });
+  if (f.range === "custom") for (const key of ["from", "to"]) if (f[key]) params.set(key, f[key]);
+  for (const kind of f.kinds) params.append("kind", kind);
+  history.replaceState(null, "", `#/events?${params}`);
 }
 
 function clearEventFilters() {
   clearTimeout(eventTyping);
   events.filters = { ...NO_FILTERS, kinds: [] };
-  chooseRoom("");
   showFilters();
   eventsChanged();
 }

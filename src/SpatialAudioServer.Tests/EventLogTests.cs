@@ -154,6 +154,6 @@ public sealed class EventLogTests : IDisposable
 
         var choices = await admin.GetFromJsonAsync<EventFilterChoices>("/api/admin/events/choices", Json.Options);
         Assert.Equal([new EventRoom(gone.Id, "Gone", true), new EventRoom(kept.Id, "Kept", false)], choices!.Rooms);
-        Assert.Equal(["admin.login", "room.created", "room.deleted"], choices.Kinds.Where(k => k != "admin.password-set"));
+        Assert.Equal(["admin.login", "room.created", "room.deleted", "server.started"], choices.Kinds.Where(k => k != "admin.password-set"));
     }
 }
