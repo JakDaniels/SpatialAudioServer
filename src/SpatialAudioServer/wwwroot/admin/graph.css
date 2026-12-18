@@ -4,35 +4,18 @@
 /* Pipeline view. Builds on ../client/client.css (colours, buttons). */
 
 :root {
-  --k-receive: #3d7fd9;
-  --k-send: #3d7fd9;
-  --k-decode: #2a9d8f;
-  --k-room: #8a5cd1;
-  --k-cluster: #d1792a;
-  --k-personal: #c2477a;
-  --k-listener: #4c9a3f;
-  --k-other: #7a8691;
-  --wire: #7d8894;
-  --wire-hot: #2f6fdf;
-  --node-fill: #ffffff;
-  --group-fill: rgba(120, 130, 140, .07);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --k-receive: #6aa2f0;
-    --k-send: #6aa2f0;
-    --k-decode: #4cc2b4;
-    --k-room: #a888e6;
-    --k-cluster: #eb9a52;
-    --k-personal: #e070a0;
-    --k-listener: #72c063;
-    --k-other: #9aa5af;
-    --wire: #6f7a85;
-    --wire-hot: #6f9ff5;
-    --node-fill: #1e2226;
-    --group-fill: rgba(160, 170, 180, .06);
-  }
+  --k-receive: light-dark(#3d7fd9, #6aa2f0);
+  --k-send: light-dark(#3d7fd9, #6aa2f0);
+  --k-decode: light-dark(#2a9d8f, #4cc2b4);
+  --k-room: light-dark(#8a5cd1, #a888e6);
+  --k-cluster: light-dark(#d1792a, #eb9a52);
+  --k-personal: light-dark(#c2477a, #e070a0);
+  --k-listener: light-dark(#4c9a3f, #72c063);
+  --k-other: light-dark(#7a8691, #9aa5af);
+  --wire: light-dark(#7d8894, #6f7a85);
+  --wire-hot: light-dark(#2f6fdf, #6f9ff5);
+  --node-fill: light-dark(#ffffff, #1e2226);
+  --group-fill: light-dark(rgba(120, 130, 140, .07), rgba(160, 170, 180, .06));
 }
 
 html, body { height: 100%; }

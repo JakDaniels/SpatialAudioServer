@@ -7,11 +7,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spatial Audio Test Client</title>
+<script src="../theme.js"></script>
 <link rel="stylesheet" href="client.css">
 </head>
 <body>
 <header>
-  <h1>Spatial Audio test client</h1>
+  <div class="head-line">
+    <h1>Spatial Audio test client</h1>
+    <label class="theme">Theme <select data-theme-choice><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </div>
   <p class="sub">Joins a room over WebRTC, sends your microphone and plays the room's mix. Use headphones.</p>
 </header>
 

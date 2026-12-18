@@ -13,6 +13,7 @@ main.wide { max-width: 94rem; }
 #menu a { padding: .45rem .75rem; border-radius: 6px; color: var(--text); text-decoration: none; }
 #menu a:hover { background: var(--code); }
 #menu a[aria-current] { background: var(--card); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--border); font-weight: 600; }
+#menu .theme { margin-top: .6rem; padding: .6rem .75rem 0; border-top: 1px solid var(--border); }
 #menuButton { display: none; font-size: 1.1rem; line-height: 1; padding: .5rem .65rem; }
 .page h2:focus { outline: none; } /* focused by the page change, not by the keyboard */
 main a:not(.button, [role=tab], #menu a) { color: var(--accent); }
@@ -130,10 +131,7 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .pager .hint { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* The dashboard. Graph colours: checked for colour blindness and contrast on both backgrounds. */
-:root { --series-1: #257de0; --series-2: #f47230; --state-poor: #8a5a00; --state-bad: #b3261e; --state-good: #006c10; }
-@media (prefers-color-scheme: dark) {
-  :root { --series-1: #338ced; --series-2: #e76624; --state-poor: #fbb315; --state-bad: #f08a8a; --state-good: #53c556; }
-}
+:root { --series-1: light-dark(#257de0, #338ced); --series-2: light-dark(#f47230, #e76624); --state-poor: light-dark(#8a5a00, #fbb315); --state-bad: light-dark(#b3261e, #f08a8a); --state-good: light-dark(#006c10, #53c556); }
 #page-dashboard h3 { font-size: .95rem; margin: 0 0 .5rem; }
 #page-dashboard .card { margin: 0 0 1rem; min-width: 0; }
 #page-dashboard > .section-head { margin: 1rem 0 .75rem; }

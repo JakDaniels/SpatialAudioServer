@@ -384,6 +384,8 @@ tested without GStreamer.
      address after `#`, with a menu on the left (folded behind a button on a narrow window). `admin.js` has the
      sign-in, status line, menu and addresses; `lib.js` what all pages share; each page is its own module with
      `show()` and `hide()` and refreshes only while it is shown (and not in a background browser tab):
+     - Light or dark ([#48](https://github.com/JakDaniels/SpatialAudioServer/issues/48)): `wwwroot/theme.js`, shared with the
+       web client and the pipeline view; colours are `light-dark()` pairs in the style sheets, so a theme is only `color-scheme`.
      - `#/dashboard` (`dashboard.js`, graphs in `chart.js`; the first page): see "Dashboard" below.
      - `#/rooms` (`rooms.js`, every 3 s): the table, create (engine, spatial, max), delete.
      - `#/rooms/<id>` (`room.js`, every 1 s): people, engine, acoustics preset and who is talking, always in view above
