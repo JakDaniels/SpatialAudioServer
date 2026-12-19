@@ -145,6 +145,29 @@ internal static class Migrations
             PRIMARY KEY (step, at)
         ) WITHOUT ROWID;
         """,
+
+        // 14: the programs that use the control API (Monitoring/Connections), the keys refused, the events of a program,
+        // and which sessions were web browsers.
+        """
+        CREATE TABLE connections (
+            id         TEXT PRIMARY KEY,
+            last_seen  TEXT NOT NULL,
+            data       TEXT NOT NULL -- ConnectionRecord, JSON
+        );
+        CREATE TABLE refused_keys (
+            address    TEXT NOT NULL,
+            reason     TEXT NOT NULL, -- KeyRefusal
+            label      TEXT NOT NULL, -- of a revoked or expired key; '' for an unknown one
+            first_at   TEXT NOT NULL,
+            last_at    TEXT NOT NULL,
+            requests   INTEGER NOT NULL,
+            PRIMARY KEY (address, reason, label)
+        ) WITHOUT ROWID;
+        ALTER TABLE events ADD COLUMN connection_id TEXT;
+        CREATE INDEX ix_events_connection ON events(connection_id) WHERE connection_id IS NOT NULL;
+        ALTER TABLE sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX ix_sessions_browser ON sessions(joined_at) WHERE browser = 1;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

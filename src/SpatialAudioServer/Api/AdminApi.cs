@@ -25,13 +25,13 @@ public static class AdminApi
 
         // A page of the event log, newest first, with how many events match. Filters (EventFilter): ?room=, ?from= (that
         // time or later), ?to= (before that time), ?kind= (repeatable; a type or a group such as "room"), ?participant=,
-        // ?text=. Which page: the newest, or ?before= / ?after= an event id, or ?oldest=true. ?limit= 1–500.
+        // ?text=, ?connection= (a program on the Connections page). Which page: the newest, or ?before= / ?after= an event id, or ?oldest=true. ?limit= 1–500.
         // Filtered, it may take seconds on a long log: one at a time, stopped when the browser no longer wants it.
         admin.MapGet("/events", (ActivityLog activity, AdminWork work, IOptions<JsonOptions> json, HttpContext http, Guid? room,
             DateTimeOffset? from, DateTimeOffset? to, string[]? kind, string? participant, string? text, long? before, long? after,
-            bool? oldest, int? limit) =>
+            bool? oldest, int? limit, Guid? connection) =>
         {
-            var filter = new EventFilter(room, from, to, kind, participant, text);
+            var filter = new EventFilter(room, from, to, kind, participant, text, connection);
             return RunAsync(filter.IsEmpty ? work.Monitoring : work.Searches, json, http, () => activity.Events(
                 filter, new EventPosition(before, after, oldest ?? false), Math.Clamp(limit ?? 25, 1, 500), http.RequestAborted));
         });
@@ -54,6 +54,22 @@ public static class AdminApi
         // The highest value of each figure since a time, and when it was.
         admin.MapGet("/load/highest", (LoadHistory history, AdminWork work, IOptions<JsonOptions> json, HttpContext http, DateTimeOffset since) =>
             RunAsync(work.Monitoring, json, http, () => history.Highest(since)));
+
+        // The programs that use the control API, how many people use web browsers, and the API keys refused.
+        admin.MapGet("/connections", (Connections connections, AdminWork work, IOptions<JsonOptions> json, HttpContext http) =>
+            RunAsync(work.Monitoring, json, http, connections.Read));
+
+        admin.MapDelete("/connections/{id:guid}", (Guid id, Connections connections) =>
+        {
+            connections.Forget(id);
+            return Results.NoContent();
+        });
+
+        admin.MapDelete("/connections/refused", (Connections connections) =>
+        {
+            connections.ForgetRefused();
+            return Results.NoContent();
+        });
 
         admin.MapGet("/rooms/{roomId:guid}/sessions", (Guid roomId, RoomManager rooms, ActivityLog activity) =>
         {

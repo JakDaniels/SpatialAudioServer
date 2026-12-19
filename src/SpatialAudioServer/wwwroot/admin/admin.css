@@ -194,3 +194,19 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem 1rem; margin: 0 0 1rem; font-size: .88rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+
+/* The Connections page. */
+#browsers { margin: .5rem 0 .75rem; font-size: .9rem; }
+#connections .group th { color: var(--text); font-size: .88rem; padding-top: .9rem; }
+#connections tbody td { vertical-align: top; }
+#connections td .hint { margin: 0; font-size: .8rem; }
+#connections tr.open td { border-bottom: 0; }
+#connections td.detail { min-width: 8rem; }
+#connections td.detail:nth-child(4) { min-width: 13rem; }
+#connections tr.opened > td { white-space: normal; padding: 0 1rem .75rem; }
+.connection-details { display: flex; flex-wrap: wrap; gap: .25rem 2.5rem; }
+.connection-details > div { max-width: 100%; overflow-x: auto; }
+.connection-details table { width: auto; }
+.connection-details h3, #refusedKeys h3 { font-size: .9rem; margin: .75rem 0 .25rem; }
+#refusedKeys { margin-top: 1.25rem; }
+#refusedKeys .section-head { align-items: center; margin: 0; }

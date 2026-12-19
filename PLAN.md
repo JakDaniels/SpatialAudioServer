@@ -118,6 +118,11 @@ DELETE /api/rooms/{roomId}/participants/{pid}   -> remove/disconnect
 PATCH  /api/rooms/{roomId}/participants/{pid}   {muted?, gain?, position?, orientation?}
                                             (position used later by spatial engine; stored now)
 
+PUT    /api/connections/{id}               {type, name, grid?, versions?, regions? [{id, name, x, y, sizeX, sizeY}]}
+                                            -> {secondsToNext}: a program says what it is, under a lasting id of its own,
+                                            again after that many seconds; its other requests carry X-Sas-Client: {id}
+POST   /api/connections/{id}/stopped       it stops (204)
+
 GET    /api/status                         -> version, uptime, GStreamer version, plugin check, counts, limits,
                                               process stats, defaultEngine, engines [{name, description}]
 ```
@@ -152,6 +157,12 @@ As implemented in Phase 1:
 - API keys: bootstrap keys from config (`Auth:ApiKeys`, e.g. env `Auth__ApiKeys__0`), never stored; plus keys
   created with `SpatialAudioServer apikey create <label>` (`list`, `revoke <id|prefix>`), stored as SHA-256 hashes
   with a display prefix (`sas_xxxxxxxx`). Join tokens: 5 min lifetime (`Auth:JoinTokenLifetime`), one-time.
+
+**Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
+introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
+User-Agent, and never counted as lost. An older module's row (recognised by its `region:`/`parcel:` rooms) is taken over
+when the updated module introduces itself, if the row has no other simulator's regions. A request costs a look-up in
+memory; the database is written on a change, otherwise every 5 minutes. What a program says is a claim; the key is checked.
 
 Client signalling (authenticated by the one-time join token, not the API key):
 

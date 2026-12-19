@@ -20,7 +20,8 @@ public sealed class ServerCertificate
 
 /// <param name="Severity"><see cref="Quality.Poor"/>: worth a look; <see cref="Quality.Bad"/>: wrong.</param>
 /// <param name="Room">The room it is about, if it is about one.</param>
-public sealed record DashboardProblem(Quality Severity, string Text, Guid? Room = null, string? RoomName = null);
+/// <param name="Connection">The program (<see cref="Connections"/>) it is about, if it is about one.</param>
+public sealed record DashboardProblem(Quality Severity, string Text, Guid? Room = null, string? RoomName = null, Guid? Connection = null);
 
 public sealed record DashboardRoom(Guid Id, string Name, int People, int MaxPeople, int Talking, int Poor, double NetIn, double NetOut);
 
@@ -40,7 +41,7 @@ public sealed record DashboardResponse(
 /// <summary>What the admin UI's first page shows, except the graphs: the load now, and what needs attention.</summary>
 public sealed class Dashboard(
     LoadMonitor monitor, RoomManager rooms, GstRuntime gst, Database database, ApiKeyStore apiKeys, ActivityLog activity,
-    ServerClock clock, ServerCertificate certificate, IOptions<LimitOptions> limits, TimeProvider time)
+    ServerClock clock, ServerCertificate certificate, Connections connections, IOptions<LimitOptions> limits, TimeProvider time)
 {
     private const int BusiestRooms = 8;
     private const double VeryBusyPercent = 90;
@@ -97,6 +98,10 @@ public sealed class Dashboard(
                     : new(Quality.Poor, Text($"The API key “{key.Label}” expires in {Math.Ceiling((end - now).TotalDays):0} day(s)."));
             }
         }
+        foreach (var (id, name, lastSeen) in connections.Lost())
+        {
+            yield return new(Quality.Poor, $"{name} went quiet without signing off; last heard from {Ago(now - lastSeen)} ago.", Connection: id);
+        }
         if (server.FailedSignIns >= ManyFailedSignIns)
         {
             yield return new(Quality.Poor, $"{server.FailedSignIns} failed attempts to sign in here in the last 24 hours.");
@@ -146,6 +151,9 @@ public sealed class Dashboard(
         }
         return string.Join(", ", reasons);
     }
+
+    private static string Ago(TimeSpan ago) =>
+        ago.TotalHours < 2 ? Text($"{ago.TotalMinutes:0} minutes") : ago.TotalDays < 2 ? Text($"{ago.TotalHours:0} hours") : Text($"{ago.TotalDays:0} days");
 
     private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

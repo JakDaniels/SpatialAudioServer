@@ -9,13 +9,14 @@ namespace SpatialAudioServer.Storage;
 /// <param name="Kinds">Any of these types ("room.created") or whole groups ("room").</param>
 /// <param name="Participant">Part of the participant's name, or of its id; case is ignored.</param>
 /// <param name="Text">Anywhere in the detail as the admin page shows it (<see cref="EventRecord.Text"/>); case is ignored.</param>
+/// <param name="Connection">A program that uses the control API (Monitoring/Connections).</param>
 public sealed record EventFilter(
     Guid? Room = null, DateTimeOffset? From = null, DateTimeOffset? To = null, IReadOnlyList<string>? Kinds = null,
-    string? Participant = null, string? Text = null)
+    string? Participant = null, string? Text = null, Guid? Connection = null)
 {
     /// <summary>Lets every event through.</summary>
     public bool IsEmpty => Room is null && From is null && To is null && Kinds is not { Count: > 0 }
-        && string.IsNullOrWhiteSpace(Participant) && string.IsNullOrWhiteSpace(Text);
+        && Connection is null && string.IsNullOrWhiteSpace(Participant) && string.IsNullOrWhiteSpace(Text);
 }
 
 /// <summary>

@@ -8,9 +8,23 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using SpatialAudioServer.Configuration;
+using SpatialAudioServer.Monitoring;
 using SpatialAudioServer.Storage;
 
 namespace SpatialAudioServer.Api;
+
+/// <summary>Why an API key was refused.</summary>
+public enum KeyRefusal
+{
+    Unknown,
+    Revoked,
+    Expired,
+}
+
+/// <param name="Id">The key: its id, or "bootstrap" for the configured ones.</param>
+/// <param name="Label">Also for a revoked or expired key; null for one the server does not know.</param>
+/// <param name="Refused">Null: the key is good.</param>
+public sealed record ApiKeyCheck(string? Id, string? Label, KeyRefusal? Refused = null);
 
 /// <summary>Checks a presented control-API key against the configured bootstrap keys, then the SQLite keys.</summary>
 public sealed class ApiKeyValidator
@@ -31,14 +45,8 @@ public sealed class ApiKeyValidator
         _time = time;
     }
 
-    /// <summary>The key's label if it is valid, otherwise null.</summary>
-    public string? Validate(string key)
+    public ApiKeyCheck Check(string key)
     {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
         // Compare hashes in constant time so response timing does not reveal how much of a key matched.
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         var bootstrap = false;
@@ -48,19 +56,23 @@ public sealed class ApiKeyValidator
         }
         if (bootstrap)
         {
-            return "bootstrap";
+            return new ApiKeyCheck("bootstrap", "bootstrap");
         }
 
-        var record = _store.FindActive(Convert.ToHexStringLower(hash));
-        if (record is null)
+        if (_store.Find(Convert.ToHexStringLower(hash)) is not { } record)
         {
-            return null;
+            return new ApiKeyCheck(null, null, KeyRefusal.Unknown);
         }
-        if (record.LastUsedAt is not { } used || _time.GetUtcNow() - used > TouchInterval)
+        var now = _time.GetUtcNow();
+        if (record.RevokedAt is not null || record.ExpiresAt <= now)
+        {
+            return new ApiKeyCheck(record.Id.ToString(), record.Label, record.RevokedAt is not null ? KeyRefusal.Revoked : KeyRefusal.Expired);
+        }
+        if (record.LastUsedAt is not { } used || now - used > TouchInterval)
         {
             _store.Touch(record.Id);
         }
-        return record.Label;
+        return new ApiKeyCheck(record.Id.ToString(), record.Label);
     }
 }
 
@@ -69,11 +81,15 @@ public sealed class ApiKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    ApiKeyValidator validator)
+    ApiKeyValidator validator,
+    Connections connections)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "ApiKey";
     public const string HeaderName = "X-Api-Key";
+
+    /// <summary>The claim with the key's id (<see cref="ApiKeyCheck.Id"/>).</summary>
+    public const string KeyIdClaim = "sas:key";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -97,13 +113,14 @@ public sealed class ApiKeyAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var label = validator.Validate(key);
-        if (label is null)
+        var check = validator.Check(key);
+        if (check.Refused is { } why)
         {
+            connections.Refused(Context, why, check.Label);
             return Task.FromResult(AuthenticateResult.Fail("Invalid API key."));
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, label)], SchemeName);
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, check.Label!), new Claim(KeyIdClaim, check.Id!)], SchemeName);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 

@@ -88,6 +88,9 @@ try
     builder.Services.AddSingleton<LoadMonitor>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<LoadMonitor>());
     builder.Services.AddSingleton<Dashboard>();
+    builder.Services.AddSingleton<ConnectionStore>();
+    builder.Services.AddSingleton<Connections>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Connections>());
 
     builder.Services.AddApiKeyAndAdminAuthentication();
     // The keys that protect admin session cookies, beside the database: so sessions survive restarts, and a hardened
@@ -187,6 +190,7 @@ try
     app.UseSameOriginAdminChanges();
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseConnections();
     app.MapAdminSession();
     app.MapAdminApi();
     app.MapControlApi();
