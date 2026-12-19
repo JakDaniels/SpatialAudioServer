@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+## 0.9.0 (2026-12-19)
+
 - **Back up the database before upgrading:** this version changes it when it first starts, and 0.8.x cannot open it after that (see "Upgrading" in the README).
 - Server: a Connections page in the admin pages shows the programs that use the server with an API key, now and over the last year: OpenSim simulators under their grid, with their regions, people and versions, and scripts and tools; also how many people use web browsers, and which requests came with a wrong, revoked or expired key. It needs the matching os-webrtc-sas module to show a simulator by name; older modules go on working, and are shown by their address.
 - Server: the dashboard warns when a simulator goes quiet without signing off, and the event log records programs connecting, stopping and going quiet.
