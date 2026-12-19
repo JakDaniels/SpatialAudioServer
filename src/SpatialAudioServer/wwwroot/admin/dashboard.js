@@ -92,7 +92,8 @@ function renderNow(dashboard) {
   setHtml($("problems"), problems.length === 0
     ? `<p class="all-well"><span class="state good" aria-hidden="true">✓</span> Nothing needs attention.</p>`
     : `<ul>${problems.slice(0, MOST_PROBLEMS).map(p => `<li><span class="state ${p.severity}">${p.severity === "bad" ? "✕ Problem" : "▲ Warning"}</span>
-        <span>${p.room ? `<a href="#/rooms/${p.room}">${escapeHtml(p.roomName)}</a> · ` : ""}${escapeHtml(p.text)}</span></li>`).join("")}</ul>
+        <span>${p.room ? `<a href="#/rooms/${p.room}">${escapeHtml(p.roomName)}</a> · ` : ""}${p.connection
+          ? `<a href="#/connections/${p.connection}">${escapeHtml(p.text)}</a>` : escapeHtml(p.text)}</span></li>`).join("")}</ul>
       ${more > 0 ? `<p class="hint">and ${more} more</p>` : ""}`);
 
   setHtml($("busiestRooms").tBodies[0], rooms.map(r => `<tr>

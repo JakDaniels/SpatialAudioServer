@@ -9,6 +9,7 @@
 // To add a page: a <section class="page" id="page-…"> and a menu entry in index.html, a module, and its address in find().
 
 import { $, poll, request, server, session } from "./lib.js";
+import * as connections from "./connections.js";
 import * as dashboard from "./dashboard.js";
 import * as events from "./events.js";
 import * as room from "./room.js";
@@ -29,6 +30,9 @@ function find(hash) {
   if (first === "dashboard" && parts.length === 1) return { page: dashboard, section: "dashboard", menu: "dashboard", key: "dashboard" };
   if (first === "rooms" && parts.length === 1) return { page: rooms, section: "rooms", menu: "rooms", key: "rooms" };
   if (first === "rooms" && parts.length <= 3) return { page: room, section: "room", menu: "rooms", key: `room ${id}`, params: { id, tab } };
+  if (first === "connections" && parts.length <= 2) {
+    return { page: connections, section: "connections", menu: "connections", key: "connections", params: { id } };
+  }
   if (first === "events" && parts.length === 1) {
     return { page: events, section: "events", menu: "events", key: "events", params: new URLSearchParams(query ?? "") };
   }

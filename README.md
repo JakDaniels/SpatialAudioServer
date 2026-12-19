@@ -50,6 +50,7 @@ The server does not know about virtual worlds by itself. Another program tells i
 and where everyone stands. For OpenSimulator that program is the region add-on,
 [os-webrtc-sas](https://github.com/JakDaniels/os-webrtc-sas): it creates a voice room for each region (and for
 each parcel with private voice), adds people as they arrive, and keeps their positions up to date as they move.
+The server can also use positioning information from the client itself (SecondLife compatible viewers do this - they send X,Y,Z coordinates as part of the WebRTC protocol) or from a web page. The server does not need to know about the world itself, only where people are in it.
 
 ## The parts
 
@@ -62,7 +63,7 @@ and keeps the server's work low: people who are talking get their own mix, and e
 shares one. Spatial rooms place every voice separately for every listener. The `acoustic` engine adds the room's own sound (echoes, reverb, voices getting duller
 with distance) using a companion audio plugin,
 [acousticmultimixer](https://github.com/JakDaniels/acousticmultimixer); the Windows installer includes it and
-the Linux packages install it by default.
+the Linux packages install it by default once you have added the project's package repository. The server can also be built without it, and the plugin can be built separately for Linux or Windows.
 
 **Room acoustics.** With the `acoustic` engine a room can be outdoors (no echoes; voices dull with distance) or one
 of seven ready-made spaces, from a tiny room to a cathedral. Every detail can be adjusted live: how long the reverb
@@ -117,7 +118,8 @@ sudo spatialaudioserver apikey create my-grid           # make a key for the Ope
 sudo systemctl start spatialaudioserver                 # start it (it starts by itself after a reboot)
 ```
 
-The key is shown once: copy it somewhere safe.
+The key is shown once: copy it somewhere safe. Make one for each simulator: then you can revoke one without stopping the
+others, and the admin page's Connections list can tell simulators with an older add-on apart.
 
 **Fedora** (64-bit Intel/AMD or ARM): add the package source and install, then run the same three set-up commands:
 
@@ -145,6 +147,28 @@ with "Run as administrator" and run `SpatialAudioServer admin set-password` and
 More detail: the full installation guide ([docs/running-from-prebuilt-binaries.md](docs/running-from-prebuilt-binaries.md):
 firewall, upgrades, removal, where files live), every setting ([docs/configuration.md](docs/configuration.md)), and
 running it on the internet rather than a home or office network ([docs/internet.md](docs/internet.md)).
+
+### Upgrading
+
+> [!WARNING]
+> **From 0.7.x to 0.8.x: back up the database first.** 0.8.0 changes the database the first time it starts, and 0.7.x
+> cannot open it after that: to go back you need the backup. It also deletes events older than a year from the log; to
+> keep them, set `Storage:KeepEventsFor` to `00:00:00` before you upgrade ([docs/configuration.md](docs/configuration.md)).
+>
+> **From 0.8.x to 0.9.x: the same.** 0.9.0 changes the database too, and 0.8.x cannot open it after that.
+
+Stop the server, copy its data folder, then upgrade. Stopping it ends the calls that are going on. On Ubuntu or Debian:
+
+```bash
+sudo systemctl stop spatialaudioserver
+sudo cp -a /var/lib/spatialaudioserver /var/lib/spatialaudioserver.backup
+sudo apt update && sudo apt install spatialaudioserver
+sudo systemctl start spatialaudioserver
+```
+
+On Fedora, use `sudo dnf upgrade spatialaudioserver` instead of the `apt` line. On Windows, stop the SpatialAudioServer
+service, copy `C:\ProgramData\SpatialAudioServer\data`, then run the new installer. The folder holds your rooms, API
+keys and history, so keep the copy somewhere private. [CHANGELOG.md](CHANGELOG.md) says what changed in each version.
 
 ### Building from source
 

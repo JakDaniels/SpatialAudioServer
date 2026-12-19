@@ -75,6 +75,8 @@ public static class LoadTestProgram
         }
         using var http = new HttpClient(handler) { BaseAddress = options.Server, Timeout = TimeSpan.FromSeconds(60) };
         http.DefaultRequestHeaders.Add("X-Api-Key", options.ApiKey);
+        // The server's Connections page shows who is using it.
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"SpatialAudioServer.LoadTest/{AppVersion.Of(typeof(Program).Assembly).Split('+')[0]}");
 
         if (options.Room is { } roomId)
         {

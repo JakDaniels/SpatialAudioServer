@@ -57,6 +57,8 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   per room kept in the room's metadata); engine and curve changes switch when the room is next empty (PLAN.md Phase 6).
   ubODE throws a just-made NPC towards <0,0> (core patch 0002; the module puts it back in its first 5 s).
   Test OpenSim standalone runs in `screen -S opensim` from `docs/reference/opensim/bin` (avatars Test One/Test Two).
+- **Connections page** (#49, os-webrtc-sas#18, for 0.9.0): `#/connections` lists the programs that use the API with a key
+  (`Monitoring/Connections.cs`; PLAN.md "Connections"); the module introduces its simulator once a minute.
 - **Phase 5 (hardening) under way** (PLAN.md Phase 5): media on demand (`Media:IdleRoomTimeout`), stale joins removed at
   token expiry, graceful shutdown, signalling rate limits, input limits, security headers, run docs in
   `docs/running-from-prebuilt-binaries.md`, `running-from-source.md` and `configuration.md` (Linux + Windows).
@@ -113,4 +115,6 @@ future spatial audio). Later: Second Life/Firestorm viewer support via an OpenSi
   CI, workflows, packaging, build or release scripts, tests, docs or plans. `scripts/make-release.sh` turns the
   section into the release notes, so the user does not write them: merging a pull request into main releases
   (`release.yml`: next patch version, labels `minor` / `major` / `publish`; PACKAGING-PLAN.md step 7).
+- **A few people may be using SAS now** (since 0.8.0): say what a change breaks before making it; upgrade notes go in
+  README "Upgrading" and CHANGELOG.md with the change; servers and os-webrtc-sas modules of different ages must keep working together.
 - The user wants questions asked when the spec is unclear.

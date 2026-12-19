@@ -7,6 +7,7 @@ using SpatialAudioServer.Hosting;
 using SpatialAudioServer.Media;
 using SpatialAudioServer.Media.Engines;
 using SpatialAudioServer.Media.Spatial;
+using SpatialAudioServer.Monitoring;
 using SpatialAudioServer.Rooms;
 
 namespace SpatialAudioServer.Api;
@@ -65,6 +66,16 @@ public static class ControlApi
                 media.Value.Engine, MixEngines.All, media.Value.SpatialEngine, RoomAcoustics.Names);
         });
 
+        // A program (the OpenSim module) says what it is and that it is still there, under a lasting id of its own choice,
+        // and when it stops. The reply says when to do so again. Its other requests carry the id in X-Sas-Client.
+        api.MapPut("/connections/{clientId}", (string clientId, ConnectionIntroduction body, HttpContext http, Connections connections) =>
+            connections.Introduce(http, clientId, body));
+        api.MapPost("/connections/{clientId}/stopped", (string clientId, Connections connections) =>
+        {
+            connections.SignOff(clientId);
+            return Results.NoContent();
+        });
+
         var roomsApi = api.MapGroup("/rooms");
 
         roomsApi.MapPost("/", (CreateRoomCommand body, RoomManager rooms) =>
@@ -86,6 +97,21 @@ public static class ControlApi
         // participants (OpenSim avatar UUID), so the region module never has to store our ids.
         MapRoom(roomsApi.MapGroup($"/{{{RoomId}:guid}}"));
         MapRoom(roomsApi.MapGroup($"/by-external/{{{RoomExternalId}}}"));
+    }
+
+    /// <summary>Notes which program each control-API request comes from (<see cref="Connections"/>).</summary>
+    public static void UseConnections(this WebApplication app)
+    {
+        var connections = app.Services.GetRequiredService<Connections>();
+        app.Use((http, next) =>
+        {
+            // Introductions say more than their request does.
+            if (http.Request.Path.StartsWithSegments("/api", out var rest) && !rest.StartsWithSegments("/connections"))
+            {
+                connections.Seen(http);
+            }
+            return next(http);
+        });
     }
 
     private static ProcessStatus CurrentProcess()
@@ -141,11 +167,12 @@ public static class ControlApi
 
         var participants = room.MapGroup("/participants");
 
-        participants.MapPost("/", (HttpContext http, AddParticipantCommand body, RoomManager rooms) =>
+        participants.MapPost("/", (HttpContext http, AddParticipantCommand body, RoomManager rooms, Connections connections) =>
         {
             var roomId = ResolveRoom(http, rooms);
             var join = rooms.AddParticipant(roomId, body);
             var id = join.Participant.Id;
+            connections.Brought(http, id);
             return Results.Created(
                 $"/api/rooms/{roomId}/participants/{id}",
                 new JoinResponse(id, roomId, join.JoinToken, $"/signal/{id}", join.ExpiresAt, join.ReplacedParticipantId));

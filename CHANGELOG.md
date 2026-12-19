@@ -4,6 +4,14 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- **Back up the database before upgrading:** this version changes it when it first starts, and 0.8.x cannot open it after that (see "Upgrading" in the README).
+- Server: a Connections page in the admin pages shows the programs that use the server with an API key, now and over the last year: OpenSim simulators under their grid, with their regions, people and versions, and scripts and tools; also how many people use web browsers, and which requests came with a wrong, revoked or expired key. It needs the matching os-webrtc-sas module to show a simulator by name; older modules go on working, and are shown by their address.
+- Server: the dashboard warns when a simulator goes quiet without signing off, and the event log records programs connecting, stopping and going quiet.
+- Server: programs can introduce themselves with `PUT /api/connections/{id}`, and sign off with `POST /api/connections/{id}/stopped`.
+- Load tool: it says what it is, for the server's Connections page.
+
+## 0.8.0 (2026-12-18)
+
 - Server: the admin page opens on a dashboard: how busy the server and its machine are, people, rooms, voice data and poor connections (every 2 s), what needs attention, the busiest rooms, and graphs of the last hour, day, week, month and year. The load is recorded all the time, with the highest values kept, so a busy moment nobody was watching can be found afterwards; a click on it shows the events at that time.
 - Server: the admin pages and the web client can be switched to light or dark (Theme); without a choice they follow the browser, as before.
 - Server: the event log records when the server starts (with its version) and stops; events older than a year are deleted (`Storage:KeepEventsFor`, 0 keeps them for ever).

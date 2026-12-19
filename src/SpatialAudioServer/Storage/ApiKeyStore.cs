@@ -59,21 +59,24 @@ public sealed class ApiKeyStore(Database database, TimeProvider time)
     }
 
     /// <summary>The active key with this hash (not revoked, not expired), or null.</summary>
-    public ApiKeyRecord? FindActive(string keyHash)
+    public ApiKeyRecord? FindActive(string keyHash) =>
+        Find(keyHash) is { RevokedAt: null } record && !(record.ExpiresAt <= time.GetUtcNow()) ? record : null;
+
+    /// <summary>The key with this hash, also when it is revoked or expired; null when there never was one.</summary>
+    public ApiKeyRecord? Find(string keyHash)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "SELECT id, label, prefix, created_at, last_used_at, expires_at FROM api_keys WHERE key_hash = $hash AND revoked_at IS NULL",
+            "SELECT id, label, prefix, created_at, last_used_at, revoked_at, expires_at FROM api_keys WHERE key_hash = $hash",
             ("$hash", keyHash));
         using var reader = command.ExecuteReader();
         if (!reader.Read())
         {
             return null;
         }
-        var record = new ApiKeyRecord(
+        return new ApiKeyRecord(
             Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2),
-            FromDb(reader.GetString(3)), FromDbNullable(reader, 4), null, FromDbNullable(reader, 5));
-        return record.ExpiresAt is { } expires && expires <= time.GetUtcNow() ? null : record;
+            FromDb(reader.GetString(3)), FromDbNullable(reader, 4), FromDbNullable(reader, 5), FromDbNullable(reader, 6));
     }
 
     public void Touch(Guid id)

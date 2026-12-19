@@ -35,6 +35,7 @@
   <nav id="menu" aria-label="Pages">
     <a href="#/dashboard" data-menu="dashboard">Dashboard</a>
     <a href="#/rooms" data-menu="rooms">Rooms</a>
+    <a href="#/connections" data-menu="connections">Connections</a>
     <a href="#/events" data-menu="events">Events</a>
     <label class="theme">Theme <select data-theme-choice><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
   </nav>
@@ -157,6 +158,27 @@
               <tbody></tbody>
             </table>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page card" id="page-connections" hidden>
+      <div class="section-head"><h2 tabindex="-1">Connections</h2><span class="warn" id="connectionsNote" role="status"></span></div>
+      <p class="hint">The programs that use this server with an API key, such as OpenSim simulators: now, and over the last year.</p>
+      <p id="browsers"></p>
+      <div class="table-wrap">
+        <table id="connections">
+          <thead><tr><th>Name</th><th>Status</th><th>Using it now</th><th>Version</th><th>API key, address</th><th>First and last seen</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="refusedKeys" hidden>
+        <div class="section-head"><h3>Refused API keys</h3><button id="clearRefused" class="small" type="button">Clear this list</button></div>
+        <div class="table-wrap">
+          <table id="refused">
+            <thead><tr><th>Address</th><th>The key was</th><th>Its label</th><th>Requests</th><th>First</th><th>Last</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </section>

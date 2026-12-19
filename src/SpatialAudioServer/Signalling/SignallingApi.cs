@@ -116,7 +116,7 @@ public static class SignallingApi
         });
 
         signal.MapPost("/offer", async (Guid participantId, OfferRequest body, HttpContext http, SignalSessions sessions,
-            IRoomMedia media, RoomManager rooms) =>
+            IRoomMedia media, RoomManager rooms, Monitoring.Connections connections) =>
         {
             if (string.IsNullOrWhiteSpace(body.Sdp))
             {
@@ -137,6 +137,7 @@ public static class SignallingApi
             }
             var (roomId, sessionToken) = sessions.AuthorizeOffer(participantId, Bearer(http));
             var answer = await media.AnswerOfferAsync(roomId, participantId, body.Sdp);
+            connections.Joined(http, participantId);
             if (body.Trickle == false)
             {
                 answer = await WithAllCandidatesAsync(media, roomId, participantId, answer, http.RequestAborted);

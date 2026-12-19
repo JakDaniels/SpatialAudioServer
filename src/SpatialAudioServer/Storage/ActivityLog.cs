@@ -25,13 +25,13 @@ public sealed record SessionRecord(
 /// <summary>Participant session history and the event log shown in the admin UI.</summary>
 public sealed class ActivityLog(Database database, TimeProvider time)
 {
-    public void Event(string kind, Guid? roomId = null, Guid? participantId = null, string? detail = null)
+    public void Event(string kind, Guid? roomId = null, Guid? participantId = null, string? detail = null, Guid? connectionId = null)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "INSERT INTO events (at, kind, room_id, participant_id, detail) VALUES ($at, $kind, $room, $pid, $detail)",
+            "INSERT INTO events (at, kind, room_id, participant_id, detail, connection_id) VALUES ($at, $kind, $room, $pid, $detail, $connection)",
             ("$at", ToDb(time.GetUtcNow())), ("$kind", kind), ("$room", roomId?.ToString()),
-            ("$pid", participantId?.ToString()), ("$detail", detail));
+            ("$pid", participantId?.ToString()), ("$detail", detail), ("$connection", connectionId?.ToString()));
         command.ExecuteNonQuery();
     }
 
@@ -140,6 +140,10 @@ public sealed class ActivityLog(Database database, TimeProvider time)
         {
             Add("e.room_id = $room", "$room", room.ToString());
         }
+        if (filter.Connection is { } connection)
+        {
+            Add("e.connection_id = $connection", "$connection", connection.ToString());
+        }
         if (filter.From is { } from)
         {
             Add("+e.at >= $from", "$from", ToDb(from));
@@ -247,6 +251,22 @@ public sealed class ActivityLog(Database database, TimeProvider time)
             "UPDATE sessions SET display_name = $name WHERE participant_id = $pid AND left_at IS NULL",
             ("$pid", participantId.ToString()), ("$name", displayName));
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>The participant's client is a web browser.</summary>
+    public void SessionInBrowser(Guid participantId)
+    {
+        using var connection = database.Open();
+        using var command = connection.Command("UPDATE sessions SET browser = 1 WHERE participant_id = $pid", ("$pid", participantId.ToString()));
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>How many times someone joined with a web browser since a time.</summary>
+    public int BrowserJoins(DateTimeOffset since)
+    {
+        using var connection = database.Open();
+        using var command = connection.Command("SELECT COUNT(*) FROM sessions WHERE browser = 1 AND joined_at >= $since", ("$since", ToDb(since)));
+        return Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public void SessionStarted(Guid participantId, Guid roomId, string? externalId, string displayName, DateTimeOffset joinedAt)
