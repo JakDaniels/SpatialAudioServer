@@ -77,6 +77,15 @@ public static class AdminApi
             return activity.Sessions(roomId);
         });
 
+        // Where each person in a spatial room has been in the last few minutes, for the map. ?after= the reply's "at" from
+        // last time: only what is new since then.
+        admin.MapGet("/rooms/{roomId:guid}/trails", (Guid roomId, RoomManager rooms, RoomTrails trails, AdminWork work,
+            IOptions<JsonOptions> json, HttpContext http, long? after) =>
+        {
+            rooms.GetRoom(roomId);
+            return RunAsync(work.Monitoring, json, http, () => trails.Read(roomId, after));
+        });
+
         // Engine counters plus each participant's input level and connection statistics (poll it: ~1/s is fine).
         admin.MapGet("/rooms/{roomId:guid}/live", async (Guid roomId, RoomManager rooms, IRoomMedia media) =>
         {

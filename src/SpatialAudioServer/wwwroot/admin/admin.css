@@ -39,7 +39,7 @@ main a:not(.button, [role=tab], #menu a) { color: var(--accent); }
 .strip .talking { flex: 1 1 100%; }
 .talker { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .talker .level { width: 4rem; }
-.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: .75rem; }
 .tabs a { padding: .45rem .9rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs a:hover { color: var(--text); }
 .tabs a[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
@@ -210,3 +210,30 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .connection-details h3, #refusedKeys h3 { font-size: .9rem; margin: .75rem 0 .25rem; }
 #refusedKeys { margin-top: 1.25rem; }
 #refusedKeys .section-head { align-items: center; margin: 0; }
+
+/* The room's Map tab. One colour for everyone: names tell them apart. */
+#panel-map [hidden] { display: none; }
+.map-head { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; margin-bottom: .5rem; font-size: .88rem; }
+.map-head .hint, #mapOff { margin: 0; }
+.map-head .check { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+#mapPlot { min-width: 0; overflow: hidden; }
+#map { display: block; }
+#map text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#map .grid { stroke: var(--border); fill: none; opacity: .6; }
+#map .frame { stroke: var(--border); fill: none; }
+#map .parcel { fill: var(--accent); opacity: .08; }
+#map .parcel-edge { stroke: var(--accent); fill: none; opacity: .6; }
+#map .voice-off { fill: url(#mapHatch); }
+#mapHatch path { stroke: var(--muted); opacity: .5; }
+#map .trail path { stroke: var(--series-1); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#map .trail.other { opacity: .15; }
+#map .person { cursor: pointer; outline: none; }
+#map .person .hit { fill: transparent; }
+#map .person .dot { fill: var(--series-1); stroke: var(--card); stroke-width: 2; }
+#map .person .facing { stroke: var(--series-1); stroke-width: 2; stroke-linecap: round; }
+#map .person .ring { stroke: var(--state-good); stroke-width: 3; fill: none; }
+#map .person text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+#map .person.other { opacity: .45; }
+#map .person.selected text { font-weight: 600; }
+#map .person:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
+#mapPerson { margin: .5rem 0 .25rem; font-size: .9rem; min-height: 1.4em; }

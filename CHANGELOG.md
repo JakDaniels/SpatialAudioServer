@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: a Map tab on a spatial room's admin page shows where everyone is, which way they face, who is talking, and where they have been in the last five minutes, over the region's grid and the parcel's shape. The trails are kept in memory only.
+
 ## 0.9.0 (2026-12-19)
 
 - **Back up the database before upgrading:** this version changes it when it first starts, and 0.8.x cannot open it after that (see "Upgrading" in the README).

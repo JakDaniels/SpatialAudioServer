@@ -1,13 +1,14 @@
 // Copyright 2026 Simon Annetts/Jak Daniels
 // SPDX-License-Identifier: Apache-2.0
 
-// One room's page (#/rooms/<id>, …/acoustics, …/history). The head stays in view above the tabs: what the room is, and who
+// One room's page (#/rooms/<id>, …/map, …/acoustics, …/history). The head stays in view above the tabs: what the room is, and who
 // is talking now, so a change of the acoustics can be watched without leaving that tab.
 
 import { $, copyText, dateTime, escapeHtml, flash, poll, report, request, setHtml, setTitle, short, whenStatus } from "./lib.js";
 import * as acoustics from "./acoustics.js";
+import * as map from "./map.js";
 
-const TABS = ["participants", "acoustics", "history"];
+const TABS = ["participants", "map", "acoustics", "history"];
 const TALKING_DB = -50;   // louder than this counts as talking: the server's own default (Media:VadThresholdDb)
 const TALKING_HOLD = 2000; // ms a talker stays shown after falling quiet, so that names do not flicker between words
 const TALKERS_SHOWN = 8;
@@ -68,7 +69,8 @@ function showTab(tab) {
     $(`tab-${t}`).tabIndex = t === tab ? 0 : -1;
     $(`panel-${t}`).hidden = t !== tab;
   }
-  if (tab === "acoustics") room.stopTab = acoustics.show(room.id);
+  if (tab === "map") { room.stopTab = map.show(room.id); drawMap(); }
+  else if (tab === "acoustics") room.stopTab = acoustics.show(room.id);
   else if (tab === "history") room.stopTab = poll(5000, loadHistory);
   else { room.stopTab = () => {}; renderParticipants(); }
 }
@@ -87,11 +89,17 @@ async function refresh() {
     room.live = live;
     renderHead();
     renderParticipants();
+    drawMap();
   } catch (e) {
     if (e.status === 404 && id === room.id) gone();
   } finally {
     if (id === room.id) room.loading = false;
   }
+}
+
+function drawMap() {
+  if (room.tab !== "map" || !room.details) return;
+  map.draw(room.details, new Set(room.details.participants.filter(isTalking).map(p => p.id)));
 }
 
 /** Deleted, here or elsewhere, or an address that never was a room's. */
@@ -128,11 +136,13 @@ function renderHead() {
 
 const levelWidth = db => db == null ? 0 : Math.max(0, Math.min(100, (db + 60) / 60 * 100));
 
+const isTalking = p => !p.muted && performance.now() - (room.talked.get(p.id) ?? -Infinity) < TALKING_HOLD;
+
 function renderTalking() {
   const now = performance.now(), levels = new Map((room.live?.participants ?? []).map(p => [p.id, p.levelDb]));
   for (const p of room.details.participants) if (!p.muted && levels.get(p.id) > TALKING_DB) room.talked.set(p.id, now);
   const talkers = room.details.participants
-    .filter(p => !p.muted && now - (room.talked.get(p.id) ?? -Infinity) < TALKING_HOLD)
+    .filter(isTalking)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
   setHtml($("talking"), talkers.length === 0 ? `<span class="hint">nobody</span>`
     : talkers.slice(0, TALKERS_SHOWN).map(p => `<span class="talker">${escapeHtml(p.displayName)} <span class="level"><i style="width:${levelWidth(levels.get(p.id)).toFixed(0)}%"></i></span></span>`).join("") +

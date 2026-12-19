@@ -158,6 +158,14 @@ As implemented in Phase 1:
   created with `SpatialAudioServer apikey create <label>` (`list`, `revoke <id|prefix>`), stored as SHA-256 hashes
   with a display prefix (`sas_xxxxxxxx`). Join tokens: 5 min lifetime (`Auth:JoinTokenLifetime`), one-time.
 
+**Map** (#55, `Monitoring/RoomTrails.cs`; the room page's Map tab, `map.js`): where the people in a spatial room are, and
+their trails of the last 5 minutes. Positions are read from the room manager once a second on the monitoring thread, so
+the requests and viewer messages that set them do no extra work; a point is kept after a move of half a metre, in memory
+only. The browser asks `GET /api/admin/rooms/{id}/trails?after=` for new points alone. The region's corner and size, the
+parcel's shape and the ground without voice come from the room's metadata, written by the OpenSim module; other rooms are
+scaled to the people in them. Names are shown: admins already see them in the event log and the room's history. Recording
+the paths (kept as long as the event log, `Storage:KeepEventsFor`), playback and a heat map are the issue's later steps.
+
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
 User-Agent, and never counted as lost. An older module's row (recognised by its `region:`/`parcel:` rooms) is taken over

@@ -432,6 +432,19 @@ public sealed class RoomManager(
         }
     }
 
+    /// <summary>Where everyone with a position is, in every spatial room.</summary>
+    public IReadOnlyList<(Guid RoomId, Guid ParticipantId, Vec3 Position)> Positions()
+    {
+        lock (_lock)
+        {
+            return [.. from room in _rooms.Values
+                       where room.Spatial
+                       from participant in room.Participants.Values
+                       where participant.Position is not null
+                       select (room.Id, participant.Id, participant.Position)];
+        }
+    }
+
     public ParticipantSnapshot GetParticipant(Guid roomId, Guid participantId)
     {
         lock (_lock)

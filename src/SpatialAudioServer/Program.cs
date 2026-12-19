@@ -91,6 +91,8 @@ try
     builder.Services.AddSingleton<ConnectionStore>();
     builder.Services.AddSingleton<Connections>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Connections>());
+    builder.Services.AddSingleton<RoomTrails>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<RoomTrails>());
 
     builder.Services.AddApiKeyAndAdminAuthentication();
     // The keys that protect admin session cookies, beside the database: so sessions survive restarts, and a hardened
