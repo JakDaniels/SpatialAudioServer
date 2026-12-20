@@ -4,6 +4,10 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the room map's grid goes in steps that fit a region (64 m for a 256 m region, 128 m for 512 m), and the list of participants fits the page instead of needing a scroll bar, with positions counted from the region's corner, as viewers show them.
+
+## 0.9.1 (2026-12-20)
+
 - Server: a Map tab on a spatial room's admin page shows where everyone is, which way they face, who is talking, and where they have been in the last five minutes, over the region's grid and the parcel's shape. Its Recorded view plays back how people moved in the past, or shows as a heat map where they spent their time.
 - **Server: it now records how people move in spatial rooms**, for that map: kept as long as the event log (a year unless you changed it) and up to 1 GB, in a file of its own beside the database. Set `Storage:RecordPaths` to `false` to record nothing. `docs/configuration.md` now lists everything the server keeps about people.
 - Server: after a crash or power cut, the people who were in a room are shown as having left when the server went down, not when it next started.
