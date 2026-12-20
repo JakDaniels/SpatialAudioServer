@@ -21,17 +21,18 @@ namespace SpatialAudioServer.Media.Engines;
 /// room:      silence → acousticmultimixer.sink_0 (muted: keeps the live mixer running when nobody talks)
 /// source:    webrtcbin → OpusDecoder → acousticmultimixer.sink_N
 /// listener:  acousticmultimixer.mix_N → queue → OpusEncoder → webrtcbin
+/// files:     interaudiosrc → acousticmultimixer.sink_N (numbers after the participants'; mix_N not used)
 /// </code>
 /// Available only when the plugin is installed (<see cref="MixEngines"/>).
 /// </summary>
-internal sealed class AcousticEngine : IMixEngine
+internal sealed class AcousticEngine : IMixEngine, ISourceInputs
 {
     public const string Name = "acoustic";
 
     /// <summary>The GStreamer element this engine needs.</summary>
     public const string Element = "acousticmultimixer";
 
-    private const string MonoCaps = "audio/x-raw,format=F32LE,layout=interleaved,rate=48000,channels=1";
+    internal const string MonoCaps = "audio/x-raw,format=F32LE,layout=interleaved,rate=48000,channels=1";
 
     private readonly MixEngineContext _context;
     private readonly ConcurrentDictionary<Guid, Member> _members = new();
@@ -40,6 +41,8 @@ internal sealed class AcousticEngine : IMixEngine
     private readonly Element _silence;
     private readonly Element _silenceCaps;
     private readonly Member?[] _slots; // [0] is the silence; under _slotLock
+    private readonly Dictionary<Guid, SourceInput> _sources = []; // worker
+    private readonly int _sourceSlots;
     private readonly Lock _slotLock = new();
     private readonly Lock _applyLock = new();
     private bool _updatePosted; // worker: an update is queued
@@ -49,10 +52,13 @@ internal sealed class AcousticEngine : IMixEngine
         _context = context;
         var id = context.RoomId.ToString("N")[..8];
         _slots = new Member?[context.MaxParticipants + 1];
+        _sourceSlots = context.SpatialSettings is not null && RoomManager.PlaysSources(true, Name, context.Options.Sources)
+            ? context.Options.Sources.MaxPerRoom
+            : 0;
         _mixer = ElementFactory.MakeWithProperties(Element, new Dictionary<string, object?>
         {
             ["name"] = $"acoustic-{id}",
-            ["max-participants"] = (uint)_slots.Length,
+            ["max-participants"] = (uint)(_slots.Length + _sourceSlots),
         }) ?? throw new InvalidOperationException($"GStreamer element {Element} is missing.");
         _mixer.SetProperty("latency", (ulong)context.Options.MixerLatencyMs * 1_000_000);
         SetRoom(context.Acoustics);
@@ -327,7 +333,76 @@ internal sealed class AcousticEngine : IMixEngine
             Release(id);
         }
         _members.Clear();
+        foreach (var id in _sources.Keys.ToList())
+        {
+            RemoveSource(id);
+        }
         Remove(Pipeline, [_silence, _silenceCaps, _mixer]);
+    }
+
+    public void AddSource(AudioSourceSnapshot source, string channelName)
+    {
+        var n = Enumerable.Range(_slots.Length, _sourceSlots).Except(_sources.Values.Select(s => s.Number)).DefaultIfEmpty(-1).First();
+        if (n < 0)
+        {
+            _context.Log.LogWarning("Room {RoomId}: no mixer input left for audio source {Name}", _context.RoomId, source.Name);
+            return;
+        }
+        var id = ShortId(source.Id);
+        var channel = Make("interaudiosrc", $"source-{id}");
+        channel.SetProperty("channel", channelName);
+        channel.SetProperty("latency-time", SourceLatency);
+        channel.SetProperty("period-time", SourcePeriod);
+        var capsfilter = Make("capsfilter", $"sourcecaps-{id}");
+        using (var caps = Caps.FromString(MonoCaps))
+        {
+            capsfilter.SetProperty("caps", caps);
+        }
+        var pad = _mixer.RequestPadSimple($"sink_{n}") ?? throw new InvalidOperationException($"No mixer pad sink_{n}.");
+        _sources[source.Id] = new SourceInput(n, pad, channel, capsfilter);
+        UpdateSource(source); // its place before its audio
+        Add(Pipeline, capsfilter, channel);
+        Link(capsfilter.GetStaticPad("src"), pad, "audio source → mixer");
+        Link(channel.GetStaticPad("src"), capsfilter.GetStaticPad("sink"), "audio source → caps");
+        capsfilter.SyncStateWithParent();
+        channel.SyncStateWithParent();
+    }
+
+    public void UpdateSource(AudioSourceSnapshot source)
+    {
+        if (_sources.TryGetValue(source.Id, out var input))
+        {
+            var wanted = new PadSettings(source.Volume, false, source.Position, null, "trims");
+            Apply(input.SinkPad, input.Applied, wanted);
+            input.Applied = wanted;
+        }
+    }
+
+    public void RemoveSource(Guid sourceId)
+    {
+        if (!_sources.Remove(sourceId, out var input))
+        {
+            return;
+        }
+        if (input.Caps.GetStaticPad("src") is { } src && src.IsLinked())
+        {
+            UnlinkWhenIdle(src, input.SinkPad, _context.Log, $"{input.Channel.Name} → {input.SinkPad.Name}");
+        }
+        Remove(Pipeline, [input.Channel, input.Caps]);
+        _mixer.ReleaseRequestPad(input.SinkPad);
+    }
+
+    /// <summary>What a source's input adds to the room's latency query: less than the clients' jitter buffers, so voices wait no longer for it.</summary>
+    private const ulong SourceLatency = 40_000_000;
+    private const ulong SourcePeriod = 20_000_000;
+
+    private sealed class SourceInput(int number, Pad sinkPad, Element channel, Element caps)
+    {
+        public int Number { get; } = number;
+        public Pad SinkPad { get; } = sinkPad;
+        public Element Channel { get; } = channel;
+        public Element Caps { get; } = caps;
+        public PadSettings? Applied { get; set; }
     }
 
     /// <summary>The participant's slot, taking a free one (and its pads) on first use.</summary>

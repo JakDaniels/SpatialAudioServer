@@ -156,6 +156,8 @@ running it on the internet rather than a home or office network ([docs/internet.
 > keep them, set `Storage:KeepEventsFor` to `00:00:00` before you upgrade ([docs/configuration.md](docs/configuration.md)).
 >
 > **From 0.8.x to 0.9.x: the same.** 0.9.0 changes the database too, and 0.8.x cannot open it after that.
+>
+> **From 0.9.x to 0.10.x: the same again.** 0.10.0 changes the database, and 0.9.x cannot open it after that.
 
 **From 0.9.1, the server records how people move in spatial rooms**, for the map in the admin pages, unless you set
 `Storage:RecordPaths` to `false`. [docs/configuration.md](docs/configuration.md#4-what-the-server-records-about-people) lists

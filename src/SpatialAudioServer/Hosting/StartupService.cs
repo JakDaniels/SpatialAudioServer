@@ -24,6 +24,8 @@ internal sealed class StartupService(
     ApiKeyStore apiKeys,
     IOptions<MediaOptions> media,
     IOptions<AuthOptions> auth,
+    IOptions<StorageOptions> storage,
+    IHostEnvironment environment,
     StartupFlags flags,
     Api.AdminPassword adminPassword,
     RoomStore roomStore,
@@ -31,6 +33,7 @@ internal sealed class StartupService(
     IRoomMedia roomMedia,
     ILogger<StartupService> log) : IHostedService
 {
+    private readonly Lock _stopLock = new();
     private bool _stopped;
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -96,6 +99,23 @@ internal sealed class StartupService(
                 $"Media:IdleRoomTimeout must not be negative (is {media.Value.IdleRoomTimeout}); 0 stops a room's media as soon as it empties.");
         }
 
+        if (media.Value.Sources.MaxPerRoom is < 0 or > 32 || media.Value.Sources.MaxTotal < 0)
+        {
+            throw new InvalidOperationException("Media:Sources: MaxPerRoom must be 0 to 32, and MaxTotal not negative.");
+        }
+        if (media.Value.Sources.Enabled)
+        {
+            var folder = Media.SourceFiles.Folder(media.Value.Sources, storage.Value, environment);
+            try
+            {
+                Directory.CreateDirectory(folder); // so there is a place to put files
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.LogWarning("The folder for audio files, {Folder}, could not be made: {Message}", folder, ex.Message);
+            }
+        }
+
         if (media.Value.Enabled)
         {
             var status = gst.Initialize();
@@ -159,16 +179,21 @@ internal sealed class StartupService(
     /// </summary>
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        var ended = rooms.Shutdown();
-        (roomMedia as IDisposable)?.Dispose();
-        if (!_stopped) // the tests' host stops twice
+        // The tests' host stops twice, at the same time: the second waits until the first has written everything.
+        lock (_stopLock)
         {
+            if (_stopped)
+            {
+                return Task.CompletedTask;
+            }
             _stopped = true;
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            var ended = rooms.Shutdown();
+            (roomMedia as IDisposable)?.Dispose();
             activity.Event("server.stopped");
+            log.LogInformation("Stopped: ended {Count} participant sessions and stopped room media in {Ms} ms",
+                ended, started.ElapsedMilliseconds);
         }
-        log.LogInformation("Stopped: ended {Count} participant sessions and stopped room media in {Ms} ms",
-            ended, started.ElapsedMilliseconds);
         return Task.CompletedTask;
     }
 }

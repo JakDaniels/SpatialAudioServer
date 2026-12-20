@@ -130,3 +130,19 @@ internal sealed class MixEngineContext(
 
     public ILogger Log { get; } = log;
 }
+
+/// <summary>
+/// An engine that can also mix audio sources (<see cref="AudioSourceSnapshot"/>): an input each, fed by a
+/// <see cref="SourcePlayer"/> over the source's channel and silent while that has nothing. Every member runs on the
+/// room's worker.
+/// </summary>
+internal interface ISourceInputs
+{
+    /// <param name="channel">Where its player puts its audio (<see cref="SourcePlayer.NewChannel"/>).</param>
+    void AddSource(AudioSourceSnapshot source, string channel);
+
+    /// <summary>Moved, or another volume.</summary>
+    void UpdateSource(AudioSourceSnapshot source);
+
+    void RemoveSource(Guid sourceId);
+}

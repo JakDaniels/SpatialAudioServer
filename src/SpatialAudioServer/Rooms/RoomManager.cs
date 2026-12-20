@@ -16,14 +16,17 @@ namespace SpatialAudioServer.Rooms;
 /// (clients rejoin after a restart). All state changes take one lock, keep SQLite in step inside it, and notify
 /// the media layer after it is released.
 /// </summary>
-public sealed class RoomManager(
+public sealed partial class RoomManager(
     RoomStore rooms,
+    SourceStore sources,
     JoinTokenStore joinTokens,
     ActivityLog activity,
     IRoomMedia media,
     IOptions<LimitOptions> limits,
     IOptions<AuthOptions> auth,
     IOptions<MediaOptions> mediaOptions,
+    IOptions<StorageOptions> storage,
+    IHostEnvironment environment,
     TimeProvider time,
     ILogger<RoomManager> log)
 {
@@ -60,6 +63,7 @@ public sealed class RoomManager(
     public void Restore()
     {
         List<RoomSnapshot> restored;
+        List<(Guid RoomId, IReadOnlyList<AudioSourceSnapshot> All, long Revision)> restoredSources;
         lock (_lock)
         {
             if (_restored)
@@ -82,11 +86,24 @@ public sealed class RoomManager(
                 }
                 _rooms[record.Id] = new Room(record, fallback);
             }
+            foreach (var source in sources.All())
+            {
+                if (_rooms.TryGetValue(source.RoomId, out var room))
+                {
+                    room.Sources[source.Id] = source;
+                }
+            }
+            restoredSources = _rooms.Values.Where(r => r.Sources.Count > 0).Select(r =>
+            {
+                var (all, revision) = SourcesChanged(r);
+                return (r.Id, all, revision);
+            }).ToList();
             restored = _rooms.Values.Select(r => r.Snapshot()).ToList();
             log.LogInformation("Restored {Rooms} rooms; closed {Sessions} sessions left open by the previous run",
                 restored.Count, closed);
         }
         restored.ForEach(media.RoomCreated);
+        restoredSources.ForEach(s => media.SourcesChanged(s.RoomId, s.All, s.Revision));
     }
 
     /// <summary>
@@ -98,6 +115,7 @@ public sealed class RoomManager(
         lock (_lock)
         {
             _stopping = true;
+            SaveMovedSources();
             var ended = 0;
             foreach (var room in _rooms.Values)
             {
@@ -921,6 +939,12 @@ public sealed class RoomManager(
         /// <summary>The acoustic parameters as stored JSON (parsed per snapshot, as the metadata).</summary>
         public string? AcousticParameters { get; set; } = record.AcousticParametersJson;
         public Dictionary<Guid, Participant> Participants { get; } = [];
+        public Dictionary<Guid, AudioSourceSnapshot> Sources { get; } = [];
+        /// <summary>Sources moved since they were last stored.</summary>
+        public HashSet<Guid> UnsavedSources { get; } = [];
+        public long SourcesRevision { get; set; }
+        /// <summary>The engine heard now: the setting, or while people are in the room the one its media was started with.</summary>
+        public string EngineInUse => Participants.Count > 0 ? _inUse.Engine : Engine;
 
         public RoomSnapshot Snapshot() =>
             new(Id, Name, ExternalId, MaxParticipants, ParseMetadata(Metadata), CreatedAt, Participants.Count, Engine, Spatial, ClientPose,

@@ -48,6 +48,7 @@ internal sealed class ParticipantSweeper(
                         rooms.DropDeadConnections(deadTimeout);
                     }
                     rooms.DropExpiredJoins();
+                    rooms.SaveMovedSources();
                 }
                 catch (Exception ex)
                 {

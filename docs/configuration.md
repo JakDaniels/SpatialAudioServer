@@ -54,6 +54,9 @@ The JSON files may contain `//` comments. Restart the server after changing them
 | `Media:DeadConnectionTimeout` | 10 s | a connection failed/disconnected this long is removed (`connection-lost`) |
 | `Media:InactiveConnectionTimeout` | 30 s | a connection that has delivered nothing (no audio, RTCP or data) this long counts as failed (GStreamer 1.24's only way to notice a vanished client). A client that only listens sends no audio but reports what it receives about every 5 s, so keep this well above that |
 | `Media:Engine`, `Media:SpatialEngine` | `matrix-shared`, `matrix` | default mix engine for new rooms (`matrix`, `matrix-shared`, and `acoustic` where the acousticmultimixer GStreamer plugin is installed; `GET /api/status` lists what this server has) |
+| `Media:Sources:Enabled` | true | audio files may be played into rooms ([section 5](#5-playing-files-into-a-room)); false plays none and lets none be added |
+| `Media:Sources:Folder` | `media` in the database's folder | the one folder whose files may be played; made when the server starts |
+| `Media:Sources:MaxPerRoom`, `MaxTotal` | 4, 16 | how many one room, and the whole server, may have |
 | `Media:IceServers` | `[]` | STUN/TURN (not needed on a LAN); a TURN entry takes `Username`/`Credential`, or a `Secret` (coturn `static-auth-secret`) for per-client credentials valid `CredentialLifetime` (12 h) |
 | `Media:Network:MinPort`, `MaxPort` | any (the packages: 40000, 40999) | the media port range (UDP and ICE-TCP), for firewalls |
 | `Media:Network:PublicAddress` | unset | the public address behind 1:1 NAT: host candidates are also given with it |
@@ -98,3 +101,41 @@ kept is up to your system.
 
 To stop recording movement, set `Storage:RecordPaths` to `false` and restart the server. To delete what is recorded, stop
 the server and delete `spatialaudio-paths.db` (and the `-wal` and `-shm` files beside it, if any): nothing else needs it.
+
+## 5. Playing files into a room
+
+A spatial room that uses the `acoustic` engine can have audio sources: files that everyone there hears from a place in
+the room, such as rain, a fountain or music. For now they are controlled through the API only.
+
+1. Put the file in the media folder: `/var/lib/spatialaudioserver/media` for the Linux packages,
+   `C:\ProgramData\SpatialAudioServer\data\media` on Windows. It must be directly in that folder, and readable by the
+   server:
+
+   ```bash
+   sudo install -m 644 rain.ogg /var/lib/spatialaudioserver/media/
+   ```
+
+2. Add it to the room, by the room's id or its external id (for an OpenSim region, `region:` and its UUID):
+
+   ```bash
+   curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+     -d '{"name":"rain","url":"file:rain.ogg","position":{"x":128,"y":128,"z":25},"loop":true,"volume":0.5}' \
+     http://localhost:5000/api/rooms/$ROOM/sources
+   ```
+
+| Request, after `/api/rooms/{id}` | |
+|---|---|
+| `GET /sources`, `GET /sources/{sourceId}` | what there is, and the `status` of each |
+| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true) and `owner` (any text of yours) are not |
+| `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning |
+| `POST /sources/positions` | move several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}` |
+| `DELETE /sources/{sourceId}` | remove |
+
+- **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. Stereo files are mixed down to mono. For a loop, use any but MP3:
+  MP3 files have a few hundredths of a second of silence at their ends.
+- **Sources stay with the room** until they are removed, also when the server restarts. While nobody is in the room
+  nothing is played, but the file goes on in time: it carries on from where it would have got to.
+- **`status`** is `waiting` (nobody is in the room), `starting`, `playing`, `paused`, `ended`, `fileNotFound`, `failed`
+  (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
+  turned off). After putting a missing or broken file right, send `"restart":true`.
+- Sources are heard the same in every direction, fade with distance as voices do, and do not count as people.

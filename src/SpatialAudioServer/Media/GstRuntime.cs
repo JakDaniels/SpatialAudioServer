@@ -57,6 +57,11 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
                 StartReleaser();
 
                 var missing = RequiredElements.Where(e => ElementFactory.Find(e) is null).ToList();
+                SourcePlayer.Available = SourcePlayer.Elements.All(e => ElementFactory.Find(e) is not null);
+                if (!SourcePlayer.Available)
+                {
+                    log.LogWarning("Audio sources cannot be played: this GStreamer lacks one of {Elements}", string.Join(", ", SourcePlayer.Elements));
+                }
                 Engines.MixEngines.CheckElements(e => ElementFactory.Find(e) is not null);
                 Status = new GstStatus(true, true, GstSharp.NativeVersion.Description, missing, null);
                 log.LogInformation("{Version} loaded", Status.Version);

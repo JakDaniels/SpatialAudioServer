@@ -176,6 +176,22 @@ worked out in the browser from the same reply, for the same period and choice of
 point was until the next one; a walk is spread along its way. Five steps of one hue, each about four times as long as the
 one before. Sessions left open by a crash are closed as of the last recorded load, or an outage would count as time spent.
 
+**Audio sources** (#58, `Rooms/AudioSources.cs`, `Rooms/RoomManager.Sources.cs`, `Media/SourcePlayer.cs`; step 1: mono files).
+Files played into a spatial room from a place, not participants: no mix, no NPC, not counted. `acoustic` engine only;
+other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and limits in `docs/configuration.md` section 5.
+- **Own pipeline, own thread** per source, so a stalled or broken file goes silent and never holds voices up. Audio crosses
+  over GStreamer's `inter` elements to a mixer input, which gives silence when there is nothing. The `inter` sink's render
+  delay cancels itself out, so the lead (100 ms) comes from `ts-offset`; without it the first second had gaps.
+- **Loops are GStreamer segments:** the next round is asked for while half a second is still queued. No gap in WAV, FLAC,
+  Ogg Vorbis and Opus (`Loops_join_up` checks every sample); MP3 keeps about 11 ms, its encoder's padding.
+- **The mixer's inputs are fixed when it is made,** so `MaxPerRoom` are set aside after the participants' numbers.
+- **Position in time is worked out from the clock**, not kept by a pipeline: `played_ms` at `played_at`. So a file carries on
+  after an empty room or a restart. Changes of place are stored every few seconds, not each time.
+- **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
+  bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
+- **Not known yet:** the cost in a full room, how music sounds through the Opus settings for voice, and whether Fedora's
+  plugins-bad-free has `inter` (without it the server runs and plays no sources).
+
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
 User-Agent, and never counted as lost. An older module's row (recognised by its `region:`/`parcel:` rooms) is taken over
@@ -206,6 +222,7 @@ Live state (pipelines, ICE state) is in memory. SQLite holds:
 - `join_tokens` – hashed token, participant, expiry, used.
 - `sessions` – participant join/leave history (room, participant, external id, times, disconnect reason).
 - `events` – audit/event log shown in admin UI.
+- `room_sources` – audio sources, deleted with their room.
 - Schema versioning via simple numbered migrations on startup.
 
 ## Admin web UI

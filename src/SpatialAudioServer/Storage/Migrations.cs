@@ -168,6 +168,26 @@ internal static class Migrations
         ALTER TABLE sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
         CREATE INDEX ix_sessions_browser ON sessions(joined_at) WHERE browser = 1;
         """,
+        // 15: audio sources played into rooms (#58). played_ms into the file at played_at; plays on since unless paused.
+        """
+        CREATE TABLE room_sources (
+            id         TEXT PRIMARY KEY,
+            room_id    TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            name       TEXT NOT NULL,
+            url        TEXT NOT NULL,
+            x          REAL NOT NULL,
+            y          REAL NOT NULL,
+            z          REAL NOT NULL,
+            volume     REAL NOT NULL,
+            loop       INTEGER NOT NULL,
+            playing    INTEGER NOT NULL,
+            owner      TEXT,
+            created_at TEXT NOT NULL,
+            played_ms  INTEGER NOT NULL,
+            played_at  TEXT NOT NULL
+        );
+        CREATE INDEX ix_room_sources_room ON room_sources(room_id);
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

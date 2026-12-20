@@ -4,6 +4,9 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- **Back up the database before upgrading:** this version changes it when it first starts, and 0.9.x cannot open it after that (see "Upgrading" in the README).
+- Server: audio files can be played into a spatial room from a place in it (rain, a fountain, music), once or as a loop, with `POST /api/rooms/{id}/sources`. Put WAV, Ogg, FLAC or MP3 files in the server's media folder. Only rooms with the `acoustic` engine play them. There is nothing for this in the admin pages or in-world yet. See "Playing files into a room" in `docs/configuration.md`.
+
 ## 0.9.2 (2026-12-20)
 
 - Server: the room map's grid goes in steps that fit a region (64 m for a 256 m region, 128 m for 512 m), and the list of participants fits the page instead of needing a scroll bar, with positions counted from the region's corner, as viewers show them.
