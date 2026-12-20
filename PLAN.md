@@ -201,6 +201,18 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
 - **Not known yet:** the cost in a full room; whether the mixer's silence gate (−50 dBFS for 0.8 s) cuts quiet passages or
   fade-outs (not heard yet: the music tried had none); and whether Fedora's
   plugins-bad-free has `inter` (without it the server runs and plays no sources).
+- **Direction, range and gate (step 4, decided 2026-12-20; needs acousticmultimixer#12):**
+  - *Direction:* a cone (full level inside an inner angle, an outer level and a low-pass outside an outer angle), in 3D.
+    Set by **named shapes** (`everywhere`, the default; e.g. `speaker`, `horn`), with the raw values for those who want
+    them. A following source faces the way its prim does (local +X); a fixed one is given a direction. Both sides of a
+    stereo source face the same way. Reflections and reverb get the input's level averaged over all directions, so a
+    speaker facing away is still heard through the room.
+  - *Range:* **one number**, metres to silence, which stretches the room's distance curve (its shape kept); volume
+    stays separate (louder at every distance). The mixer's three values (`reference-distance`, `rolloff`, `max-range`)
+    stay available underneath. Listeners beyond it cost nothing.
+  - *Rooms:* a source is heard **only in its own room**, as voices are. Loud sounds reaching neighbouring parcels'
+    rooms is for later discussion (#60).
+  - *Silence gate:* **off by default for sources** (music needs its quiet passages; at most 4 per room, so the saving is small).
 
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
