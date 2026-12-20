@@ -10,8 +10,18 @@ import { regionOf } from "./map.js";
 const STATUS = { // what to say, and how it looks
   playing: ["playing", "connected"], paused: ["paused", ""], waiting: ["waiting for people", ""], starting: ["starting", "connecting"],
   ended: ["ended", ""], fileNotFound: ["file not found", "failed"], failed: ["cannot be played", "failed"], notHeard: ["not heard", "failed"],
+  buffering: ["buffering", "connecting"], reconnecting: ["reconnecting", "connecting"], refused: ["address refused", "failed"],
 };
+/** The file list's entry for a web stream is marked data-web (a value could also be a file's name). */
+const webChosen = () => $("sourceFile").selectedOptions[0]?.dataset.web === "1";
 export const statusText = source => STATUS[source.status]?.[0] ?? source.status;
+
+/** A source's url as shown: a web address without its query (which may hold a key), shortened. */
+export function shownUrl(url) {
+  if (!/^https?:/i.test(url)) return url;
+  const plain = url.replace(/[?#].*$/, "");
+  return plain.length > 60 ? `${plain.slice(0, 57)}…` : plain;
+}
 
 const tab = { room: null, details: null, sources: null, choices: null, filled: false };
 let asked = 0;
@@ -59,12 +69,15 @@ async function load() {
 
 async function loadChoices() {
   try { tab.choices = await request("GET", "/api/admin/source-files"); } catch { return; }
-  const { files, folder, maxPerRoom, maxTotal } = tab.choices, was = $("sourceFile").value;
-  $("sourceFile").innerHTML = files.map(f => `<option>${escapeHtml(f)}</option>`).join("");
-  if (files.includes(was)) $("sourceFile").value = was;
+  const { files, folder, maxPerRoom, maxTotal, streams } = tab.choices, was = $("sourceFile").value;
+  $("sourceFile").innerHTML = files.map(f => `<option>${escapeHtml(f)}</option>`).join("") +
+    (streams ? `<option value="(web)" data-web="1">A web stream (address)…</option>` : "");
+  if (files.includes(was) || (streams && was === "(web)")) $("sourceFile").value = was;
   $("sourceFolder").textContent = (files.length ? "" : "There are no files to play yet. ") +
-    `Put WAV, Ogg, FLAC or MP3 files in ${folder} on the server. At most ${maxPerRoom} sources in a room, and ${maxTotal} on this server.`;
-  suggestName();
+    `Put WAV, Ogg, FLAC or MP3 files in ${folder} on the server.` +
+    (streams ? " Web streams: an http or https address of a stream or playlist (.m3u, .pls) on the internet." : "") +
+    ` At most ${maxPerRoom} sources in a room, and ${maxTotal} on this server.`;
+  showUrl();
 }
 
 // ---------------------------------------------------------------------------------------------- places
@@ -109,7 +122,7 @@ function row(s) {
   const button = (act, label, more = "") => `<button class="small ${more}" type="button" data-act="${act}" data-focus="${s.id}${act}" aria-label="${label} ${name}">${label}</button>`;
   return `
     <tr data-source="${s.id}">
-      <td class="who">${name}${s.rightPosition ? `<span class="tag">stereo</span>` : ""}<div class="id">${escapeHtml(s.url)}</div>${
+      <td class="who">${name}${s.rightPosition ? `<span class="tag">stereo</span>` : ""}<div class="id">${escapeHtml(shownUrl(s.url))} ${button("url", "Change")}</div>${
         s.owner ? `<div class="hint">Belongs to <span class="id">${escapeHtml(s.owner)}</span>, which may change it again.</div>` : ""}</td>
       <td><span class="badge ${look}">${escapeHtml(text)}</span>${at}</td>
       <td>${place(s.position, "position")}${s.rightPosition ? place(s.rightPosition, "rightPosition") : ""}</td>
@@ -134,6 +147,11 @@ $("sources").onclick = event => {
   switch (button.dataset.act) {
     case "play": send("PATCH", path, s.status === "ended" ? { playing: true, restart: true } : { playing: !s.playing }); break;
     case "restart": send("PATCH", path, { restart: true, playing: true }); break;
+    case "url": { // another file or stream in its place: played from its beginning (a stream joined afresh)
+      const url = prompt(`What ${s.name} plays: file:NAME (a file in the media folder) or a web stream's address`, s.url)?.trim();
+      if (url && url !== s.url) send("PATCH", path, { url });
+      break;
+    }
     case "stereo": // the right side starts 4 m to the east
       send("PATCH", path, s.rightPosition ? { stereo: false } : { rightPosition: { ...s.position, x: s.position.x + 4 } }); break;
     case "remove": if (confirm(`Remove ${s.name} from the room?`)) send("DELETE", path); break;
@@ -159,10 +177,22 @@ $("sources").onkeydown = event => { if (event.key === "Enter" && event.target.ma
 
 let suggested = "";
 
-/** The file's name without its ending, numbered if the room has that one; unless something else has been typed. */
+/** The address field, for a web stream only. */
+function showUrl() {
+  const web = webChosen();
+  $("sourceUrlField").hidden = !web;
+  $("sourceUrl").required = web;
+  suggestName();
+}
+
+/** The file's name without its ending (a stream's host), numbered if the room has that one; unless something else has been typed. */
 function suggestName() {
   if ($("sourceName").value && $("sourceName").value !== suggested) return;
-  const name = $("sourceFile").value.replace(/\.[^.]+$/, ""), taken = new Set((tab.sources ?? []).map(s => s.name.toLowerCase()));
+  let host = "";
+  try { host = new URL($("sourceUrl").value).hostname; } catch { /* not an address yet */ }
+  const file = $("sourceFile").value, name = webChosen() ? host : file.replace(/\.[^.]+$/, "");
+  if (!name) { $("sourceName").value = suggested = ""; return; }
+  const taken = new Set((tab.sources ?? []).map(s => s.name.toLowerCase()));
   for (let i = 1; ; i++) {
     suggested = i === 1 ? name : `${name} ${i}`;
     if (!taken.has(suggested.toLowerCase())) break;
@@ -170,7 +200,8 @@ function suggestName() {
   $("sourceName").value = suggested;
 }
 
-$("sourceFile").onchange = suggestName;
+$("sourceFile").onchange = showUrl;
+$("sourceUrl").oninput = suggestName;
 $("addSource").ontoggle = () => { if ($("addSource").open) loadChoices(); };
 $("sourceAt").onchange = () => {
   const person = tab.details?.participants.find(p => p.id === $("sourceAt").value);
@@ -187,7 +218,8 @@ $("sourceForm").onsubmit = async event => {
   const left = read($("sourcePlace")), right = $("sourceStereo").checked ? read($("sourceRight")) : null;
   if (!left || ($("sourceStereo").checked && !right)) { alert("The place needs three numbers: east, north and height."); return; }
   const added = await send("POST", "", {
-    name: $("sourceName").value, url: `file:${$("sourceFile").value}`, position: stored(left),
+    name: $("sourceName").value, position: stored(left),
+    url: webChosen() ? $("sourceUrl").value.trim() : `file:${$("sourceFile").value}`,
     rightPosition: right && stored(right), volume: Number($("sourceVolume").value), loop: $("sourceLoop").checked,
   });
   if (!added) return;

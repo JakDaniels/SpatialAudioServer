@@ -11,7 +11,7 @@ namespace SpatialAudioServer.Media;
 /// </summary>
 internal static class SourceFiles
 {
-    public const int MaxUrlLength = 255;
+    public const int MaxUrlLength = 2000;
     private const string Scheme = "file:";
 
     /// <summary>The media folder: Media:Sources:Folder, else <c>media</c> beside the database.</summary>
@@ -21,7 +21,8 @@ internal static class SourceFiles
             : Path.Combine(environment.ContentRootPath, options.Folder));
 
     /// <summary>What is wrong with how a source's url is written, or null.</summary>
-    public static string? UrlProblem(string url)
+    /// <param name="streams">Web streams may be played (Media:Sources:Streams).</param>
+    public static string? UrlProblem(string url, bool streams)
     {
         url = url.Trim();
         if (url.Length > MaxUrlLength)
@@ -30,9 +31,9 @@ internal static class SourceFiles
         }
         if (url.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
         {
-            return "web addresses cannot be played yet, only files: file:NAME";
+            return streams ? SourceStreams.UrlProblem(url) : "web streams are turned off on this server (Media:Sources:Streams): only files, file:NAME";
         }
-        return NameOf(url) is null ? "must be file:NAME, the name (not a path) of a file in the server's media folder" : null;
+        return NameOf(url) is null ? "must be file:NAME, the name (not a path) of a file in the server's media folder, or a web stream (http:// or https://)" : null;
     }
 
     /// <summary>The file's full path, or null if there is no such file or it may not be played: which, is not said.</summary>

@@ -53,6 +53,7 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
                 // Each module initialiser registers its boxed types; they all end in the same gst_init.
                 GstSdp.Initialize();
                 GstWebRTC.Initialize();
+                Gst.App.GstApp.Initialize();
                 ExceptionTrap.UnhandledException += ex => log.LogError(ex, "Unhandled exception in a GStreamer callback");
                 StartReleaser();
 

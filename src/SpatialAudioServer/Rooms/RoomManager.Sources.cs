@@ -39,7 +39,7 @@ public sealed partial class RoomManager
         new Validation()
             .Required("name", command.Name, Validation.MaxNameLength)
             .Required("url", command.Url, SourceFiles.MaxUrlLength)
-            .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url) is null, SourceFiles.UrlProblem(command.Url ?? "") ?? "")
+            .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url, SourceSettings.Streams) is null, SourceFiles.UrlProblem(command.Url ?? "", SourceSettings.Streams) ?? "")
             .Check("position", command.Position is not null, "is required")
             .Position("position", command.Position)
             .Position("rightPosition", command.RightPosition)
@@ -86,7 +86,7 @@ public sealed partial class RoomManager
     {
         new Validation()
             .Optional("name", command.Name, Validation.MaxNameLength)
-            .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url) is null, SourceFiles.UrlProblem(command.Url ?? "") ?? "")
+            .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url, SourceSettings.Streams) is null, SourceFiles.UrlProblem(command.Url ?? "", SourceSettings.Streams) ?? "")
             .Position("position", command.Position)
             .Position("rightPosition", command.RightPosition)
             .Range("volume", command.Volume, 0, MaxSourceVolume)
@@ -213,7 +213,8 @@ public sealed partial class RoomManager
     }
 
     public SourceChoices SourceChoices() =>
-        new(SourceSettings.Enabled, SourceFolder, SourceFiles.List(SourceFolder), SourceSettings.MaxPerRoom, SourceSettings.MaxTotal);
+        new(SourceSettings.Enabled, SourceFolder, SourceFiles.List(SourceFolder), SourceSettings.MaxPerRoom, SourceSettings.MaxTotal,
+            SourceSettings.Streams);
 
     /// <summary>The media could not play a source: into the event log, once for each try.</summary>
     private void SourceFailed(Guid roomId, Guid sourceId, int jump, AudioSourceStatus status)
@@ -226,7 +227,12 @@ public sealed partial class RoomManager
                 return; // gone or changed meanwhile, or the same again because the room filled again
             }
             activity.Event("source.failed", roomId,
-                detail: $"{source.Name}: {(status == AudioSourceStatus.FileNotFound ? "file not found" : "cannot be played")} ({source.Url})");
+                detail: $"{source.Name}: {status switch
+                {
+                    AudioSourceStatus.FileNotFound => "file not found",
+                    AudioSourceStatus.Refused => "an address the server may not reach",
+                    _ => "cannot be played",
+                }} ({(SourceStreams.IsStream(source.Url) && Uri.TryCreate(source.Url, UriKind.Absolute, out var u) ? SourceStreams.Shown(u) : source.Url)})");
         }
     }
 
@@ -306,12 +312,13 @@ public sealed partial class RoomManager
     private AudioSourceDetails Details(Room room, AudioSourceSnapshot s, IReadOnlyDictionary<Guid, AudioSourceState> states)
     {
         var state = states.GetValueOrDefault(s.Id);
+        var stream = SourceStreams.IsStream(s.Url); // joined live: no place in time, no length
         var position = s.PositionAt(time.GetUtcNow());
-        var over = !s.Loop && state?.Duration is { } length && position >= length;
+        var over = !stream && !s.Loop && state?.Duration is { } length && position >= length;
         var status =
             !PlaysSources(room.Spatial, room.EngineInUse, SourceSettings) ? AudioSourceStatus.NotHeard
             : state?.Status is { } known && (s.Playing || known is not (AudioSourceStatus.Playing or AudioSourceStatus.Starting)) ? known
-            : SourceFiles.Find(SourceFolder, s.Url) is null ? AudioSourceStatus.FileNotFound
+            : !stream && SourceFiles.Find(SourceFolder, s.Url) is null ? AudioSourceStatus.FileNotFound
             : !s.Playing ? AudioSourceStatus.Paused
             : over ? AudioSourceStatus.Ended
             : AudioSourceStatus.Waiting;
@@ -320,7 +327,7 @@ public sealed partial class RoomManager
             position = s.Loop ? WithinLoop(position, duration) : position < duration ? position : duration;
         }
         return new AudioSourceDetails(s.Id, s.RoomId, s.Name, s.Url, s.Position, s.Volume, s.Loop, s.Playing, s.Owner, s.CreatedAt, status,
-            state?.Duration is null && s.Loop ? null : Math.Round(position.TotalSeconds, 2),
+            stream || state?.Duration is null && s.Loop ? null : Math.Round(position.TotalSeconds, 2),
             state?.Duration is { } d ? Math.Round(d.TotalSeconds, 2) : null, s.RightPosition);
     }
 

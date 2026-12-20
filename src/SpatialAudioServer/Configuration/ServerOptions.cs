@@ -304,4 +304,13 @@ public sealed class SourceOptions
     public int MaxPerRoom { get; set; } = 4;
 
     public int MaxTotal { get; set; } = 16;
+
+    /// <summary>False: sources play only files from the media folder, not web streams (http, https).</summary>
+    public bool Streams { get; set; } = true;
+
+    /// <summary>
+    /// Host names or addresses that web streams may reach although they are private, local or link-local (e.g. a
+    /// streaming server on the LAN); all others must be on the internet.
+    /// </summary>
+    public string[] AllowedHosts { get; set; } = [];
 }

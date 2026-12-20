@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Gst;
+using Gst.App;
 using Gst.GLib;
+using SpatialAudioServer.Configuration;
 using SpatialAudioServer.Rooms;
 
 namespace SpatialAudioServer.Media;
@@ -13,16 +15,18 @@ namespace SpatialAudioServer.Media;
 /// room's mixer input, which makes silence whenever there is nothing to take.
 /// <code>
 /// own pipeline:  filesrc → decodebin → mono or stereo, 48 kHz → queue → interaudiosink ~ channel
+///                (a web stream: appsrc, fed by a thread reading it, in place of filesrc; <see cref="SourceStreams"/>)
 /// room:          channel ~ interaudiosrc → acousticmultimixer.sink_N        (<see cref="Engines.ISourceInputs"/>)
 /// </code>
 /// A loop is played as GStreamer segments: at the end of one, the next is asked for while the queue still plays, so
-/// there is no gap.
+/// there is no gap. A web stream is joined live: paused, it is let go, and played again it is connected to afresh. When it
+/// stops or cannot be reached it is tried again, after 2 s, then less often, up to once a minute.
 /// </summary>
 /// <remarks>One thread per source does everything to its pipeline; the other members only leave it a note.</remarks>
 internal sealed class SourcePlayer : IDisposable
 {
     /// <summary>What this needs of GStreamer. The server runs without them, and plays no sources.</summary>
-    public static readonly IReadOnlyList<string> Elements = ["interaudiosrc", "interaudiosink", "filesrc", "decodebin"];
+    public static readonly IReadOnlyList<string> Elements = ["interaudiosrc", "interaudiosink", "filesrc", "decodebin", "appsrc"];
 
     /// <summary>GStreamer is loaded and has the <see cref="Elements"/> (<see cref="GstRuntime"/>).</summary>
     public static bool Available { get; set; }
@@ -44,8 +48,18 @@ internal sealed class SourcePlayer : IDisposable
     /// <summary>Shorter files are not looped: going round would take more work than playing.</summary>
     private static readonly TimeSpan ShortestLoop = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>A stream that sends nothing for this long is connected to again.</summary>
+    internal static TimeSpan StallTimeout { get; set; } = TimeSpan.FromSeconds(15);
+    internal static TimeSpan FirstRetry { get; set; } = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan LastRetry = TimeSpan.FromMinutes(1);
+    /// <summary>A connection that lasted this long starts the waits between tries from the beginning again.</summary>
+    private static readonly TimeSpan Lasted = TimeSpan.FromSeconds(30);
+    /// <summary>What a stream may have read ahead of what is decoded, before its reader waits.</summary>
+    private const int StreamBytesAhead = 256 * 1024;
+
     private readonly string _channel;
     private readonly string _folder;
+    private readonly SourceOptions _options;
     private readonly ILogger _log;
     private readonly Action<string, TimeSpan> _durationKnown;
     private readonly Action<int, AudioSourceStatus> _failed;
@@ -63,9 +77,20 @@ internal sealed class SourcePlayer : IDisposable
     private bool _atEnd; // the end was reached while waiting for something else
     private long? _endsAt; // Environment.TickCount64: the last of the file is in the queue
 
-    public SourcePlayer(AudioSourceSnapshot source, string channel, string folder, Action<string, TimeSpan> durationKnown,
+    // A web stream's: its reader, when it was connected, and when to try again.
+    private CancellationTokenSource? _fetch;
+    private Thread? _reader;
+    private volatile string? _readFailed;
+    private bool _finite; // it said its length: a file over the web, which ends
+    private bool _played; // since the last jump: an error after this is the stream's, not that it cannot be played
+    private long _connectedAt;
+    private long _retryAt;
+    private TimeSpan _retryWait;
+
+    public SourcePlayer(AudioSourceSnapshot source, string channel, string folder, SourceOptions options, Action<string, TimeSpan> durationKnown,
         Action<int, AudioSourceStatus> failed, ILogger log)
     {
+        _options = options;
         _wanted = source;
         Stereo = source.RightPosition is not null;
         _caps = Stereo ? Engines.AcousticEngine.StereoCaps : Engines.AcousticEngine.MonoCaps;
@@ -104,6 +129,13 @@ internal sealed class SourcePlayer : IDisposable
     {
         _stop = true;
         _changed.Set();
+        try
+        {
+            _fetch?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     public void Join(TimeSpan timeout) => _thread.Join(timeout);
@@ -120,18 +152,26 @@ internal sealed class SourcePlayer : IDisposable
                 {
                     jump = wanted.Clock.Jump;
                     Close();
+                    _played = false;
+                    _retryWait = TimeSpan.Zero;
                     _status = new(wanted.Playing ? AudioSourceStatus.Starting : AudioSourceStatus.Paused);
                 }
                 Follow(wanted);
                 if (_pipeline is null)
                 {
-                    _changed.Wait();
+                    var wait = _status.Value == AudioSourceStatus.Reconnecting
+                        ? Math.Max(0, _retryAt - Environment.TickCount64) : Timeout.Infinite;
+                    _changed.Wait((int)Math.Min(wait, int.MaxValue));
                     _changed.Reset();
                 }
                 else
                 {
                     HandleMessage();
                 }
+            }
+            catch (Exception ex) when (SourceStreams.IsStream(wanted.Url) && (_played || _readFailed is not null))
+            {
+                Reconnect(wanted, _readFailed ?? ex.Message);
             }
             catch (Exception ex)
             {
@@ -147,12 +187,21 @@ internal sealed class SourcePlayer : IDisposable
         switch (_status.Value)
         {
             case AudioSourceStatus.Starting or AudioSourceStatus.Paused when wanted.Playing:
+            case AudioSourceStatus.Reconnecting when wanted.Playing && Environment.TickCount64 >= _retryAt:
                 if (_pipeline is null && !Open(wanted))
                 {
                     return;
                 }
                 SetState(Gst.State.Playing);
                 _status = new(AudioSourceStatus.Playing);
+                _played = true;
+                break;
+            case AudioSourceStatus.Reconnecting when !wanted.Playing:
+                _status = new(AudioSourceStatus.Paused);
+                break;
+            case AudioSourceStatus.Playing when !wanted.Playing && SourceStreams.IsStream(wanted.Url):
+                Close(); // let go: played again, it is joined live
+                _status = new(AudioSourceStatus.Paused);
                 break;
             case AudioSourceStatus.Playing when !wanted.Playing:
                 SetState(Gst.State.Paused);
@@ -168,6 +217,10 @@ internal sealed class SourcePlayer : IDisposable
     /// <summary>Opens the file at the place it should have reached; false if it is not to be played.</summary>
     private bool Open(AudioSourceSnapshot source)
     {
+        if (SourceStreams.IsStream(source.Url))
+        {
+            return OpenStream(source);
+        }
         if (SourceFiles.Find(_folder, source.Url) is not { } path)
         {
             _log.LogWarning("Room {RoomId}: audio source {Name}: no file {Url} in {Folder}", source.RoomId, source.Name, source.Url, _folder);
@@ -219,6 +272,135 @@ internal sealed class SourcePlayer : IDisposable
         return WaitUntilReady();
     }
 
+    /// <summary>Connects to the stream and plays it from now; false if it is not to be played (or is to be tried again).</summary>
+    private bool OpenStream(AudioSourceSnapshot source)
+    {
+        if (!_options.Streams)
+        {
+            Fail(source, "web streams are turned off (Media:Sources:Streams)");
+            return false;
+        }
+        _status = new(AudioSourceStatus.Buffering);
+        var fetch = new CancellationTokenSource();
+        _fetch = fetch;
+        if (_stop)
+        {
+            fetch.Cancel();
+        }
+        HttpResponseMessage response;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(fetch.Token);
+            limit.CancelAfter(OpenTimeout);
+            response = SourceStreams.OpenAsync(source.Url, _options.AllowedHosts, limit.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (_stop)
+        {
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            Reconnect(source, "no answer in time");
+            return false;
+        }
+        catch (StreamException e) when (e.Refused)
+        {
+            _log.LogWarning("Room {RoomId}: audio source {Name} ({Url}) refused: {Why}", source.RoomId, source.Name, Shown(source.Url), e.Message);
+            CloseStream();
+            _failed(source.Clock.Jump, AudioSourceStatus.Refused);
+            _status = new(AudioSourceStatus.Refused);
+            return false;
+        }
+        catch (StreamException e) when (e.Permanent)
+        {
+            Fail(source, e.Message);
+            return false;
+        }
+        catch (StreamException e)
+        {
+            Reconnect(source, e.Message);
+            return false;
+        }
+
+        _finite = response.Content.Headers.ContentLength is not null;
+        _connectedAt = Environment.TickCount64;
+        _readFailed = null;
+        _pipeline = (Pipeline)(Global.ParseLaunch(
+            $"appsrc name=src format=bytes stream-type=stream block=true max-bytes={StreamBytesAhead} ! decodebin ! audioconvert ! audioresample ! {_caps} ! " +
+            $"queue max-size-buffers=0 max-size-bytes=0 max-size-time={(long)Ahead.TotalMilliseconds * 1_000_000} ! " +
+            $"interaudiosink channel={_channel} ts-offset=-{(long)Lead.TotalMilliseconds * 1_000_000}") ?? throw new InvalidOperationException("no pipeline"));
+        var src = (AppSrc)(_pipeline.GetByName("src") ?? throw new InvalidOperationException("no appsrc"));
+        var body = response.Content.ReadAsStream();
+        _reader = new Thread(() => Read(response, body, src, fetch.Token)) { IsBackground = true, Name = $"{_thread.Name}-read" };
+        _reader.Start();
+        _bus = _pipeline.GetBus();
+        SetState(Gst.State.Paused);
+        return WaitUntilReady(); // played as soon as enough has come to decode
+    }
+
+    /// <summary>The reader's thread: hands the stream to the pipeline as it comes; at its end (or a failure), the end of the stream.</summary>
+    private void Read(HttpResponseMessage response, System.IO.Stream body, AppSrc src, CancellationToken token)
+    {
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            while (true)
+            {
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
+                stall.CancelAfter(StallTimeout);
+                int read;
+                try
+                {
+                    read = body.ReadAsync(buffer, stall.Token).AsTask().GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    _readFailed = $"nothing came for {StallTimeout.TotalSeconds:0} s";
+                    break;
+                }
+                if (read == 0)
+                {
+                    break;
+                }
+                if (src.PushBuffer(Gst.Buffer.NewMemdup(buffer.AsSpan(0, read))) != FlowReturn.Ok)
+                {
+                    return; // the pipeline is stopping (or broke, and says so on its bus)
+                }
+            }
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            _readFailed = e.Message;
+        }
+        catch (Exception)
+        {
+            return; // let go
+        }
+        finally
+        {
+            body.Dispose();
+            response.Dispose();
+        }
+        if (!token.IsCancellationRequested)
+        {
+            src.EndOfStream();
+        }
+    }
+
+    /// <summary>Lets the stream go and tries again later: after 2 s, then twice as long each time up to a minute.</summary>
+    private void Reconnect(AudioSourceSnapshot source, string why)
+    {
+        var lasted = _connectedAt > 0 && Environment.TickCount64 - _connectedAt > Lasted.TotalMilliseconds;
+        Close();
+        _retryWait = lasted || _retryWait == TimeSpan.Zero ? FirstRetry : TimeSpan.FromTicks(Math.Min(_retryWait.Ticks * 2, LastRetry.Ticks));
+        _retryAt = Environment.TickCount64 + (long)_retryWait.TotalMilliseconds;
+        _log.LogWarning("Room {RoomId}: audio source {Name} ({Url}): {Why}; trying again in {Seconds:0} s",
+            source.RoomId, source.Name, Shown(source.Url), why, _retryWait.TotalSeconds);
+        _status = new(AudioSourceStatus.Reconnecting);
+    }
+
+    private static string Shown(string url) => SourceStreams.IsStream(url) && System.Uri.TryCreate(url, UriKind.Absolute, out var u) ? SourceStreams.Shown(u) : url;
+
     private void Seek(TimeSpan at, SeekFlags flags)
     {
         if (!_pipeline!.Seek(1.0, Format.Time, flags, SeekType.Set, at.Ticks * 100, SeekType.None, -1))
@@ -234,8 +416,8 @@ internal sealed class SourcePlayer : IDisposable
         while (!_stop)
         {
             // Asking for some messages throws the others away, and near the end of a file its end comes before it is ready.
-            using var message = _bus!.TimedPopFiltered(Poll, MessageType.AsyncDone | MessageType.Error | MessageType.SegmentDone);
-            if (message?.Type == MessageType.SegmentDone)
+            using var message = _bus!.TimedPopFiltered(Poll, MessageType.AsyncDone | MessageType.Error | MessageType.SegmentDone | MessageType.Eos);
+            if (message?.Type is MessageType.SegmentDone or MessageType.Eos)
             {
                 _atEnd = true;
                 continue;
@@ -281,6 +463,22 @@ internal sealed class SourcePlayer : IDisposable
     /// <summary>All of the file is decoded, and the last of it is in the queue: round again, or let that play out.</summary>
     private void EndReached()
     {
+        var wanted = _wanted;
+        if (SourceStreams.IsStream(wanted.Url))
+        {
+            if (!_finite || _readFailed is not null)
+            {
+                Reconnect(wanted, _readFailed ?? "the stream ended");
+                return;
+            }
+            if (wanted.Loop)
+            {
+                // A file over the web: fetched again from its beginning (with a short gap, unlike a file).
+                Close();
+                _status = new(AudioSourceStatus.Starting);
+                return;
+            }
+        }
         if (_wanted.Loop && (_duration == TimeSpan.Zero || _duration >= ShortestLoop))
         {
             Seek(TimeSpan.Zero, SeekFlags.Segment); // no flush: what is queued plays on
@@ -302,7 +500,7 @@ internal sealed class SourcePlayer : IDisposable
 
     private void Fail(AudioSourceSnapshot source, string why)
     {
-        _log.LogWarning("Room {RoomId}: audio source {Name} ({Url}) cannot be played: {Why}", source.RoomId, source.Name, source.Url, why);
+        _log.LogWarning("Room {RoomId}: audio source {Name} ({Url}) cannot be played: {Why}", source.RoomId, source.Name, Shown(source.Url), why);
         Close();
         _failed(source.Clock.Jump, AudioSourceStatus.Failed);
         _status = new(AudioSourceStatus.Failed);
@@ -312,6 +510,7 @@ internal sealed class SourcePlayer : IDisposable
     {
         _endsAt = null;
         _atEnd = false;
+        CloseStream();
         if (_pipeline is { } pipeline)
         {
             _pipeline = null;
@@ -319,6 +518,20 @@ internal sealed class SourcePlayer : IDisposable
             _bus?.Dispose();
             _bus = null;
             pipeline.Dispose();
+        }
+        _reader?.Join(TimeSpan.FromSeconds(5)); // after the pipeline: going to Null lets a waiting push go
+        _reader = null;
+        _connectedAt = 0;
+    }
+
+    /// <summary>Stops the stream's reader (it lets go of the connection).</summary>
+    private void CloseStream()
+    {
+        if (_fetch is { } fetch)
+        {
+            _fetch = null;
+            fetch.Cancel();
+            fetch.Dispose();
         }
     }
 }

@@ -47,6 +47,12 @@ public enum AudioSourceStatus
     FileNotFound,
     /// <summary>The file could not be played; the server's log says why.</summary>
     Failed,
+    /// <summary>A web stream is being connected to, or is filling up before it plays.</summary>
+    Buffering,
+    /// <summary>A web stream stopped or could not be reached: it is tried again, less often each time.</summary>
+    Reconnecting,
+    /// <summary>A web address the server may not reach (private, local or link-local; Media:Sources:AllowedHosts).</summary>
+    Refused,
     /// <summary>The room does not play sources: it is not spatial, its engine is not <c>acoustic</c>, or they are turned off.</summary>
     NotHeard,
 }
@@ -64,7 +70,7 @@ public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Durat
 /// <summary>What the admin pages need for adding a source.</summary>
 /// <param name="Folder">Where on the server the files are.</param>
 /// <param name="Files">The names of those that can be played.</param>
-public sealed record SourceChoices(bool Enabled, string Folder, IReadOnlyList<string> Files, int MaxPerRoom, int MaxTotal);
+public sealed record SourceChoices(bool Enabled, string Folder, IReadOnlyList<string> Files, int MaxPerRoom, int MaxTotal, bool Streams = false);
 
 public sealed record AddSourceCommand(
     string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null,

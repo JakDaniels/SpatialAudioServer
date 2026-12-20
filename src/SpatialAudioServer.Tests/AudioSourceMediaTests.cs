@@ -313,7 +313,7 @@ public sealed class AudioSourceMediaTests : MediaTestBase
             });
         }
         pipeline.SetState(State.Playing);
-        var player = new SourcePlayer(source, channel, _media.Path, (_, _) => { }, (_, _) => { }, NullLogger.Instance);
+        var player = new SourcePlayer(source, channel, _media.Path, new SpatialAudioServer.Configuration.SourceOptions(), (_, _) => { }, (_, _) => { }, NullLogger.Instance);
         await System.Threading.Tasks.Task.Delay(time);
         Assert.Equal(AudioSourceStatus.Playing, player.State);
         player.Dispose();

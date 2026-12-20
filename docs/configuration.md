@@ -57,6 +57,8 @@ The JSON files may contain `//` comments. Restart the server after changing them
 | `Media:Sources:Enabled` | true | audio files may be played into rooms ([section 5](#5-playing-files-into-a-room)); false plays none and lets none be added |
 | `Media:Sources:Folder` | `media` in the database's folder | the one folder whose files may be played; made when the server starts |
 | `Media:Sources:MaxPerRoom`, `MaxTotal` | 4, 16 | how many one room, and the whole server, may have |
+| `Media:Sources:Streams` | true | sources may also play web streams (`http://`, `https://`); false: files only |
+| `Media:Sources:AllowedHosts` | none | host names or addresses that web streams may reach although private or local, such as a streaming server on your LAN (e.g. `"AllowedHosts": ["10.2.2.40", "icecast.lan"]`) |
 | `Media:IceServers` | `[]` | STUN/TURN (not needed on a LAN); a TURN entry takes `Username`/`Credential`, or a `Secret` (coturn `static-auth-secret`) for per-client credentials valid `CredentialLifetime` (12 h) |
 | `Media:Network:MinPort`, `MaxPort` | any (the packages: 40000, 40999) | the media port range (UDP and ICE-TCP), for firewalls |
 | `Media:Network:PublicAddress` | unset | the public address behind 1:1 NAT: host candidates are also given with it |
@@ -104,8 +106,8 @@ the server and delete `spatialaudio-paths.db` (and the `-wal` and `-shm` files b
 
 ## 5. Playing files into a room
 
-A spatial room that uses the `acoustic` engine can have audio sources: files that everyone there hears from a place in
-the room, such as rain, a fountain or music. You control them from the room's page
+A spatial room that uses the `acoustic` engine can have audio sources: files or web streams that everyone there hears
+from a place in the room, such as rain, a fountain, music or an internet radio station. You control them from the room's page
 in the admin pages, or through the API.
 
 1. Put the file in the media folder: `/var/lib/spatialaudioserver/media` for the Linux packages,
@@ -150,3 +152,24 @@ in the admin pages, or through the API.
   (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
   turned off). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
 - Sources are heard the same in every direction, fade with distance as voices do, and do not count as people.
+
+### Web streams
+
+A source's `url` may also be the `http://` or `https://` address of a stream (an internet radio station, Icecast or
+Shoutcast) or of a playlist naming one (`.m3u` or `.pls`: its first entry is played). The formats are those of files,
+and AAC where the server's GStreamer has a decoder for it (on Ubuntu and Debian, `gstreamer1.0-libav`). HLS streams
+(`.m3u8` with segments) are refused.
+
+- **Joined live:** a stream has no place in time and no length. Paused, the server lets go of it; played again, it
+  joins it afresh. While nobody is in the room it is not fetched at all.
+- **When it stops** (the station hangs up, or nothing comes for 15 s), it is connected to again after 2 s, then less
+  often, up to once a minute. Meanwhile `status` is `reconnecting`, and `buffering` while it connects and fills. A
+  station that answers "not found" or something that is not audio is `failed`, and not tried again until `"restart":true`.
+- **Only the internet:** the server does not fetch from private, local or link-local addresses (your LAN, the machine
+  itself, a cloud's metadata address), so that nobody can use it to reach what they could not reach themselves. This
+  is checked against the address actually connected to, again after each redirect, and for the address a playlist
+  names; such a source is `refused`. To play a stream from your own network, name its host or address in
+  `Media:Sources:AllowedHosts`. No proxy is used.
+- **The address is shown** in the admin pages and the API to whoever may use them; the logs and event log show it
+  without its query (after `?`), in case that holds a key.
+- **Rights:** whoever runs the server is responsible for having the rights to what it plays, files and streams alike.

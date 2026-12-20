@@ -8,7 +8,7 @@
 // view draws the same map from what replay.js says about a time in the past.
 
 import { $, escapeHtml, poll, report, request, setHtml } from "./lib.js";
-import { statusText } from "./sources.js";
+import { statusText, shownUrl } from "./sources.js";
 import * as replay from "./replay.js";
 import { busiest, cellFor, describeSquare, drawHeat, heatKey, heatOf, squareAt } from "./heat.js";
 
@@ -388,7 +388,7 @@ function describeSource(s, region) {
   if (!s) return "";
   const at = p => `${(p.x - (region?.x ?? 0)).toFixed(1)}, ${(p.y - (region?.y ?? 0)).toFixed(1)}, height ${p.z.toFixed(1)} m`;
   const move = (side, label) => ` <button class="small" type="button" data-move="${side}" aria-pressed="${map.moving === side}">${label}</button>`;
-  return `<strong>${escapeHtml(s.name)}</strong> <span class="id">${escapeHtml(s.url)}</span> ${escapeHtml(statusText(s))}, volume ${s.volume}, at ` +
+  return `<strong>${escapeHtml(s.name)}</strong> <span class="id">${escapeHtml(shownUrl(s.url))}</span> ${escapeHtml(statusText(s))}, volume ${s.volume}, at ` +
     (s.rightPosition ? `${at(s.position)} (left) and ${at(s.rightPosition)} (right)` + move("left", "Move left") + move("right", "Move right") + move("both", "Move both")
       : at(s.position) + move("left", "Move")) +
     (map.moving ? ` <span class="hint">Press on the map where it should be, or Esc to leave it.</span>` : "");

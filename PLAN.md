@@ -176,7 +176,7 @@ worked out in the browser from the same reply, for the same period and choice of
 point was until the next one; a walk is spread along its way. Five steps of one hue, each about four times as long as the
 one before. Sessions left open by a crash are closed as of the last recorded load, or an outage would count as time spent.
 
-**Audio sources** (#58, `Rooms/AudioSources.cs`, `Rooms/RoomManager.Sources.cs`, `Media/SourcePlayer.cs`; steps 1 and 2: files, mono and stereo).
+**Audio sources** (#58, `Rooms/AudioSources.cs`, `Rooms/RoomManager.Sources.cs`, `Media/SourcePlayer.cs`, `Media/SourceStreams.cs`; steps 1 to 3: files, mono and stereo, web streams).
 Files played into a spatial room from a place, not participants: no mix, no NPC, not counted. `acoustic` engine only;
 other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and limits in `docs/configuration.md` section 5.
 - **Own pipeline, own thread** per source, so a stalled or broken file goes silent and never holds voices up. Audio crosses
@@ -193,9 +193,20 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
 - **The end can come before the beginning:** the player decodes ahead, so near a file's end GStreamer says the end is reached
   before it says the file is ready. The player must not drop that message, or the loop stops (`A_loop_goes_round…`).
 - **Admin pages** (#59, `sources.js`, `map.js`): the Sources tab, and diamonds on the live map that can be moved by pointing.
-  Files are offered by name from the media folder. Not there until the server has them: web addresses, direction, range.
+  Files are offered by name from the media folder, or a web address. Not there until the server has them: direction, range.
 - **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
   bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
+- **Web streams are fetched by the server's own HTTP client, not GStreamer's** (`souphttpsrc`), and fed to `appsrc`: only
+  there can the address actually connected to be checked (`SocketsHttpHandler.ConnectCallback`), so a name that resolves
+  to a private address, or changes between two lookups, is refused. Redirects (at most 5) and playlists (.m3u/.pls,
+  at most 3 deep, first entry) are followed by hand, each checked again; http and https only; no proxy (it would be
+  the address connected to). Private, loopback, CGNAT, link-local, multicast and documentation ranges are refused
+  unless the host or address is in `Media:Sources:AllowedHosts`. HLS is refused (segments would need the same checks
+  for each). A stream is joined live (no clock, no length); paused, it is let go. It is tried again after a hang-up,
+  an error or 15 s of nothing: 2 s, doubling to a minute, back to 2 s after a connection that lasted 30 s; 4xx (but
+  408, 429) and not-audio fail for good. Logs and events show addresses without their query (keys). Clock drift between
+  a station and the server is not corrected: the reader waits when 256 KB are ahead, and a station that gives up on a
+  slow listener is reconnected.
 - **Music through the voice settings** (Opus, 64 kbit/s stereo, complexity 5): fine by ear, in the web client and in-world
   (2026-12-20), also while walking about and while sources were moved.
 - **Not known yet:** the cost in a full room; whether the mixer's silence gate (−50 dBFS for 0.8 s) cuts quiet passages or

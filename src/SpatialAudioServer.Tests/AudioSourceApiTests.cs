@@ -115,14 +115,29 @@ public sealed class AudioSourceApiTests : IDisposable
     [InlineData("file:///etc/passwd")]
     [InlineData("file:.hidden")]
     [InlineData("file:a:b")]
-    [InlineData("http://example.org/stream")]
-    public async Task Only_a_name_in_the_media_folder_is_accepted(string url)
+    [InlineData("http://")]
+    [InlineData("http://user:secret@example.org/stream")]
+    [InlineData("ftp://example.org/stream")]
+    public async Task Only_a_name_in_the_media_folder_or_a_web_address_is_accepted(string url)
     {
         using var server = Server();
         using var api = server.CreateAuthedClient();
         await RoomAsync(api);
         var answer = await api.PostAsJsonAsync("/api/rooms/by-external/region-1/sources", new { name = "x", url, position = new Vec3(0, 0, 0) });
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("true", HttpStatusCode.Created)]
+    [InlineData("false", HttpStatusCode.BadRequest)]
+    public async Task Web_streams_are_accepted_unless_turned_off(string streams, HttpStatusCode expected)
+    {
+        using var server = Server(("Media:Sources:Streams", streams));
+        using var api = server.CreateAuthedClient();
+        await RoomAsync(api);
+        var answer = await api.PostAsJsonAsync("/api/rooms/by-external/region-1/sources",
+            new { name = "radio", url = "https://radio.example/live?key=1", position = new Vec3(0, 0, 0) });
+        Assert.Equal(expected, answer.StatusCode);
     }
 
     [SkippableFact]

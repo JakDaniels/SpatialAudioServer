@@ -213,6 +213,7 @@
             <summary>Add a source</summary>
             <form id="sourceForm" class="event-filters">
               <label>File <select id="sourceFile" required></select></label>
+              <label id="sourceUrlField" hidden>Address <input id="sourceUrl" type="url" maxlength="2000" placeholder="https://…" pattern="https?://.+"></label>
               <label>Name <input id="sourceName" maxlength="200" required></label>
               <div class="field-like">Place (east, north, height)
                 <span class="place" id="sourcePlace"><input type="number" step="any" required aria-label="East"><input type="number" step="any" required aria-label="North"><input type="number" step="any" required aria-label="Height"></span>

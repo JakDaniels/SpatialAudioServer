@@ -208,7 +208,7 @@ internal sealed class RoomPipeline : IDisposable
             {
                 var channel = SourcePlayer.NewChannel(source.Id);
                 inputs.AddSource(source, channel); // before the player, so that its input is there to take the audio
-                _sources[source.Id] = new SourcePlayer(source, channel, _sourceFolder,
+                _sources[source.Id] = new SourcePlayer(source, channel, _sourceFolder, _options.Sources,
                     (url, duration) => _durations[source.Id] = (url, duration),
                     (jump, status) => SourceFailed?.Invoke(source.Id, jump, status), _log);
             }
