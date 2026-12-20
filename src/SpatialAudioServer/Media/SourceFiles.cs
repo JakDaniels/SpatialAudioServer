@@ -66,6 +66,32 @@ internal static class SourceFiles
         }
     }
 
+    /// <summary>The names of the files that can be played, for someone to choose from (at most <paramref name="most"/>).</summary>
+    public static IReadOnlyList<string> List(string folder, int most = 1000)
+    {
+        try
+        {
+            return Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)
+                .Where(name => Find(folder, Scheme + name) is { } path && CanRead(path)).Take(most).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            return IsAudio(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Whether the file begins as a kind that is played: WAV, Ogg (Vorbis, Opus), FLAC or MP3. GStreamer would open
     /// much else, playlists that lead to other files and addresses among it.

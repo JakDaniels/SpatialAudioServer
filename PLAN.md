@@ -190,6 +190,10 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
   side is then an input with its own place.
 - **Position in time is worked out from the clock**, not kept by a pipeline: `played_ms` at `played_at`. So a file carries on
   after an empty room or a restart. Changes of place are stored every few seconds, not each time.
+- **The end can come before the beginning:** the player decodes ahead, so near a file's end GStreamer says the end is reached
+  before it says the file is ready. The player must not drop that message, or the loop stops (`A_loop_goes_round…`).
+- **Admin pages** (#59, `sources.js`, `map.js`): the Sources tab, and diamonds on the live map that can be moved by pointing.
+  Files are offered by name from the media folder. Not there until the server has them: web addresses, direction, range.
 - **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
   bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
 - **Not known yet:** the cost in a full room, how music sounds through the Opus settings for voice, and whether Fedora's

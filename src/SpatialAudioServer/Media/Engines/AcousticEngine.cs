@@ -422,11 +422,8 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         {
             return;
         }
-        if (input.Channel.GetStaticPad("src") is { } src && src.IsLinked())
-        {
-            // Nothing is being pushed after this, so the rest can go.
-            UnlinkWhenIdle(src, input.Caps.GetStaticPad("sink")!, _context.Log, $"{input.Channel.Name} → {input.Caps.Name}");
-        }
+        // It makes the audio, so it is stopped before anything is unlinked: one that finds nothing linked reports an error.
+        input.Channel.SetState(State.Null);
         Remove(Pipeline, [input.Channel, input.Caps, .. input.Splitter]);
         foreach (var output in input.Outputs)
         {

@@ -48,6 +48,7 @@ internal sealed class SourcePlayer : IDisposable
     private readonly string _folder;
     private readonly ILogger _log;
     private readonly Action<string, TimeSpan> _durationKnown;
+    private readonly Action<int, AudioSourceStatus> _failed;
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _changed = new();
     private volatile AudioSourceSnapshot _wanted;
@@ -59,9 +60,11 @@ internal sealed class SourcePlayer : IDisposable
     private Pipeline? _pipeline;
     private Bus? _bus;
     private TimeSpan _duration;
+    private bool _atEnd; // the end was reached while waiting for something else
     private long? _endsAt; // Environment.TickCount64: the last of the file is in the queue
 
-    public SourcePlayer(AudioSourceSnapshot source, string channel, string folder, Action<string, TimeSpan> durationKnown, ILogger log)
+    public SourcePlayer(AudioSourceSnapshot source, string channel, string folder, Action<string, TimeSpan> durationKnown,
+        Action<int, AudioSourceStatus> failed, ILogger log)
     {
         _wanted = source;
         Stereo = source.RightPosition is not null;
@@ -69,6 +72,7 @@ internal sealed class SourcePlayer : IDisposable
         _channel = channel;
         _folder = folder;
         _durationKnown = durationKnown;
+        _failed = failed;
         _log = log;
         _thread = new Thread(Run) { IsBackground = true, Name = $"source-{Engines.MediaBlocks.ShortId(source.Id)}" };
         _thread.Start();
@@ -166,8 +170,9 @@ internal sealed class SourcePlayer : IDisposable
     {
         if (SourceFiles.Find(_folder, source.Url) is not { } path)
         {
-            _status = new(AudioSourceStatus.FileNotFound);
             _log.LogWarning("Room {RoomId}: audio source {Name}: no file {Url} in {Folder}", source.RoomId, source.Name, source.Url, _folder);
+            _failed(source.Clock.Jump, AudioSourceStatus.FileNotFound);
+            _status = new(AudioSourceStatus.FileNotFound);
             return false;
         }
         if (!SourceFiles.IsAudio(path))
@@ -209,6 +214,7 @@ internal sealed class SourcePlayer : IDisposable
             _status = new(AudioSourceStatus.Ended); // while nobody was there
             return false;
         }
+        _atEnd = false;
         Seek(at, SeekFlags.Flush | SeekFlags.Segment);
         return WaitUntilReady();
     }
@@ -227,7 +233,13 @@ internal sealed class SourcePlayer : IDisposable
         var deadline = Environment.TickCount64 + (long)OpenTimeout.TotalMilliseconds;
         while (!_stop)
         {
-            using var message = _bus!.TimedPopFiltered(Poll, MessageType.AsyncDone | MessageType.Error);
+            // Asking for some messages throws the others away, and near the end of a file its end comes before it is ready.
+            using var message = _bus!.TimedPopFiltered(Poll, MessageType.AsyncDone | MessageType.Error | MessageType.SegmentDone);
+            if (message?.Type == MessageType.SegmentDone)
+            {
+                _atEnd = true;
+                continue;
+            }
             if (message?.Type == MessageType.Error)
             {
                 throw new InvalidOperationException(message.ParseError().Item1.Message);
@@ -246,6 +258,12 @@ internal sealed class SourcePlayer : IDisposable
 
     private void HandleMessage()
     {
+        if (_atEnd)
+        {
+            _atEnd = false;
+            EndReached();
+            return;
+        }
         using var message = _bus!.TimedPopFiltered(Poll, MessageType.SegmentDone | MessageType.Eos | MessageType.Error | MessageType.Latency);
         switch (message?.Type)
         {
@@ -254,12 +272,22 @@ internal sealed class SourcePlayer : IDisposable
                 break;
             case MessageType.Error:
                 throw new InvalidOperationException(message.ParseError().Item1.Message);
-            case MessageType.SegmentDone when _wanted.Loop && (_duration == TimeSpan.Zero || _duration >= ShortestLoop):
-                Seek(TimeSpan.Zero, SeekFlags.Segment); // no flush: what is queued plays on
-                break;
             case MessageType.SegmentDone or MessageType.Eos:
-                _endsAt = Environment.TickCount64 + (long)(Ahead + Lead).TotalMilliseconds + 200;
+                EndReached();
                 break;
+        }
+    }
+
+    /// <summary>All of the file is decoded, and the last of it is in the queue: round again, or let that play out.</summary>
+    private void EndReached()
+    {
+        if (_wanted.Loop && (_duration == TimeSpan.Zero || _duration >= ShortestLoop))
+        {
+            Seek(TimeSpan.Zero, SeekFlags.Segment); // no flush: what is queued plays on
+        }
+        else
+        {
+            _endsAt = Environment.TickCount64 + (long)(Ahead + Lead).TotalMilliseconds + 200;
         }
     }
 
@@ -276,12 +304,14 @@ internal sealed class SourcePlayer : IDisposable
     {
         _log.LogWarning("Room {RoomId}: audio source {Name} ({Url}) cannot be played: {Why}", source.RoomId, source.Name, source.Url, why);
         Close();
+        _failed(source.Clock.Jump, AudioSourceStatus.Failed);
         _status = new(AudioSourceStatus.Failed);
     }
 
     private void Close()
     {
         _endsAt = null;
+        _atEnd = false;
         if (_pipeline is { } pipeline)
         {
             _pipeline = null;

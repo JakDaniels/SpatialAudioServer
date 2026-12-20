@@ -105,7 +105,8 @@ the server and delete `spatialaudio-paths.db` (and the `-wal` and `-shm` files b
 ## 5. Playing files into a room
 
 A spatial room that uses the `acoustic` engine can have audio sources: files that everyone there hears from a place in
-the room, such as rain, a fountain or music. For now they are controlled through the API only.
+the room, such as rain, a fountain or music. You control them from the room's page
+in the admin pages, or through the API.
 
 1. Put the file in the media folder: `/var/lib/spatialaudioserver/media` for the Linux packages,
    `C:\ProgramData\SpatialAudioServer\data\media` on Windows. It must be directly in that folder, and readable by the
@@ -115,7 +116,10 @@ the room, such as rain, a fountain or music. For now they are controlled through
    sudo install -m 644 rain.ogg /var/lib/spatialaudioserver/media/
    ```
 
-2. Add it to the room, by the room's id or its external id (for an OpenSim region, `region:` and its UUID):
+2. In the admin pages, open the room's **Sources** tab and choose **Add a source**. There you can also pause, move, change
+   and remove sources. On the **Map** tab they are diamonds: choose one, then **Move**, and press where it should be.
+
+   Or with the API, by the room's id or its external id (for an OpenSim region, `region:` and its UUID):
 
    ```bash
    curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
@@ -123,10 +127,14 @@ the room, such as rain, a fountain or music. For now they are controlled through
      http://localhost:5000/api/rooms/$ROOM/sources
    ```
 
+   Places here are in the room's own coordinates. In an OpenSim region's room they count from the grid's corner, not the
+   region's: add the `x` and `y` in the room's metadata, under `region`. The admin pages do that for you, and show places
+   from the region's corner, as viewers do.
+
 | Request, after `/api/rooms/{id}` | |
 |---|---|
 | `GET /sources`, `GET /sources/{sourceId}` | what there is, and the `status` of each |
-| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true) `owner` (any text of yours) and `rightPosition` (stereo, below) are not |
+| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true), `owner` (any text of yours) and `rightPosition` (stereo, below) are not |
 | `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning, `"stereo":false` takes `rightPosition` away |
 | `POST /sources/positions` | move several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}`, with `position`, `rightPosition` or both for each |
 | `DELETE /sources/{sourceId}` | remove |
@@ -140,5 +148,5 @@ the room, such as rain, a fountain or music. For now they are controlled through
   nothing is played, but the file goes on in time: it carries on from where it would have got to.
 - **`status`** is `waiting` (nobody is in the room), `starting`, `playing`, `paused`, `ended`, `fileNotFound`, `failed`
   (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
-  turned off). After putting a missing or broken file right, send `"restart":true`.
+  turned off). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
 - Sources are heard the same in every direction, fade with distance as voices do, and do not count as people.

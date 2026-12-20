@@ -139,6 +139,10 @@ public sealed class AudioSourceApiTests : IDisposable
         File.CreateSymbolicLink(Path.Combine(folder, "twice.ogg"), Path.Combine(folder, "outside.ogg"));
         Directory.CreateSymbolicLink(Path.Combine(folder, "away"), outside);
         File.CreateSymbolicLink(Path.Combine(folder, "through.ogg"), Path.Combine(folder, "away", "secret.ogg"));
+        File.WriteAllText(Path.Combine(folder, "real.ogg"), "OggS and more than that");
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), "not something to play");
+        Assert.Equal(["inside.ogg", "real.ogg"], SourceFiles.List(folder));
+        Assert.Empty(SourceFiles.List(Path.Combine(folder, "nowhere")));
         Assert.NotNull(SourceFiles.Find(folder, "file:real.ogg"));
         Assert.NotNull(SourceFiles.Find(folder, "file:inside.ogg"));
         foreach (var name in new[] { "outside.ogg", "twice.ogg", "through.ogg", "away", "empty.ogg", "none.ogg" })

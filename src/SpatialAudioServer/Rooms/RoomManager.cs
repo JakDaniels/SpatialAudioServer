@@ -73,6 +73,7 @@ public sealed partial class RoomManager(
             _restored = true;
             media.ParticipantStateChanged += SetParticipantState;
             media.ParticipantData += ReceiveClientData;
+            media.SourceFailed += SourceFailed;
 
             var closed = activity.CloseOpenSessions("server-restart");
             joinTokens.DeleteAll();
@@ -943,6 +944,7 @@ public sealed partial class RoomManager(
         /// <summary>Sources moved since they were last stored.</summary>
         public HashSet<Guid> UnsavedSources { get; } = [];
         public long SourcesRevision { get; set; }
+        public HashSet<(Guid Source, int Jump)> FailuresLogged { get; } = [];
         /// <summary>The engine heard now: the setting, or while people are in the room the one its media was started with.</summary>
         public string EngineInUse => Participants.Count > 0 ? _inUse.Engine : Engine;
 

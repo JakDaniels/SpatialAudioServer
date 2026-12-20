@@ -273,3 +273,33 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 #map .person.selected text { font-weight: 600; }
 #map .person:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
 #mapPerson { margin: .5rem 0 .25rem; font-size: .9rem; min-height: 1.4em; }
+/* Audio sources: a shape and colour of their own. */
+#map.placing, #map.placing * { cursor: crosshair; }
+#map .source { cursor: pointer; outline: none; }
+#map .source .hit { fill: transparent; }
+#map .source .mark { fill: var(--series-2); stroke: var(--card); stroke-width: 2; }
+#map .source.quiet .mark { fill: var(--card); stroke: var(--series-2); }
+#map .source .join { stroke: var(--series-2); stroke-width: 2; stroke-dasharray: 4 4; }
+#map .source text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+#map .source text.side { font-size: 11px; fill: var(--muted); }
+#map .source.selected text { font-weight: 600; }
+#map .source.selected .hit, #map .source:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
+#mapSource { margin: 0 0 .25rem; font-size: .9rem; }
+#mapSource button { margin-left: .4rem; }
+#mapSource button[aria-pressed=true] { background: var(--card); color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* The room's Sources tab. */
+#sources td, #sources th { white-space: normal; vertical-align: top; padding-inline: .3rem; }
+#sources td.who { overflow-wrap: anywhere; min-width: 9rem; }
+#sources td .hint { margin: 0; font-size: .8rem; }
+#sources button { margin: .1rem 0; }
+#sources .badge { white-space: nowrap; }
+.place { display: flex; gap: .25rem; align-items: center; }
+#sources .place { margin-bottom: .25rem; }
+.place input[type=number] { width: 5.2rem; min-width: 0; padding: .2rem .35rem; }
+#addSource { margin-top: 1rem; }
+#addSource summary { cursor: pointer; }
+#sourceForm { margin: .75rem 0 .5rem; }
+#sourceForm label.check { flex-direction: row; align-items: center; gap: .4rem; height: 2.1rem; color: var(--text); font-size: .88rem; }
+#sourceForm input#sourceVolume { width: 4.6rem; }
+.tabs [role=tab][hidden], #sourceForm [hidden] { display: none; }

@@ -24,6 +24,8 @@ public sealed class GstRoomMedia(
 
     public event Action<Guid, Guid, string>? ParticipantData;
 
+    public event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed;
+
     public void RoomCreated(RoomSnapshot room) => _rooms.TryAdd(room.Id, new RoomEntry(room));
 
     public void RoomDeleted(Guid roomId)
@@ -239,6 +241,7 @@ public sealed class GstRoomMedia(
         var pipeline = new RoomPipeline(room, options.Value, log, SourceFiles.Folder(options.Value.Sources, storage.Value, environment),
             entry.SourceDurations, entry.Departures);
         pipeline.StateChanged += (pid, state) => ParticipantStateChanged?.Invoke(room.Id, pid, state);
+        pipeline.SourceFailed += (id, jump, status) => SourceFailed?.Invoke(room.Id, id, jump, status);
         pipeline.DataReceived += (pid, text) => ParticipantData?.Invoke(room.Id, pid, text);
         if (entry.Sources.Count > 0)
         {

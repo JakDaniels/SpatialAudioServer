@@ -212,6 +212,24 @@ public sealed partial class RoomManager
         media.SourcesChanged(roomId, all, revision);
     }
 
+    public SourceChoices SourceChoices() =>
+        new(SourceSettings.Enabled, SourceFolder, SourceFiles.List(SourceFolder), SourceSettings.MaxPerRoom, SourceSettings.MaxTotal);
+
+    /// <summary>The media could not play a source: into the event log, once for each try.</summary>
+    private void SourceFailed(Guid roomId, Guid sourceId, int jump, AudioSourceStatus status)
+    {
+        lock (_lock)
+        {
+            if (!_rooms.TryGetValue(roomId, out var room) || !room.Sources.TryGetValue(sourceId, out var source) || source.Clock.Jump != jump
+                || !room.FailuresLogged.Add((sourceId, jump)))
+            {
+                return; // gone or changed meanwhile, or the same again because the room filled again
+            }
+            activity.Event("source.failed", roomId,
+                detail: $"{source.Name}: {(status == AudioSourceStatus.FileNotFound ? "file not found" : "cannot be played")} ({source.Url})");
+        }
+    }
+
     /// <summary>Stores where sources have moved to since last time (every few seconds, and when the server stops).</summary>
     public void SaveMovedSources()
     {

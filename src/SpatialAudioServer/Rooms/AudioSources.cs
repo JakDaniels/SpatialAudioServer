@@ -61,6 +61,11 @@ public sealed record AudioSourceDetails(
 /// <summary>What the media layer knows of a source: null status while the room's media is not running.</summary>
 public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Duration);
 
+/// <summary>What the admin pages need for adding a source.</summary>
+/// <param name="Folder">Where on the server the files are.</param>
+/// <param name="Files">The names of those that can be played.</param>
+public sealed record SourceChoices(bool Enabled, string Folder, IReadOnlyList<string> Files, int MaxPerRoom, int MaxTotal);
+
 public sealed record AddSourceCommand(
     string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null,
     Vec3? RightPosition = null);

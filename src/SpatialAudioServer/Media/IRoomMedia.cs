@@ -18,6 +18,9 @@ public interface IRoomMedia
     /// <summary>Raised (on a GStreamer thread) for each text message on a participant's data channel (an SL viewer's SLData).</summary>
     event Action<Guid, Guid, string>? ParticipantData;
 
+    /// <summary>Raised (on the source's own thread) when an audio source cannot be played: room, source, its clock's jump, and what is wrong.</summary>
+    event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed;
+
     void RoomCreated(RoomSnapshot room);
 
     void RoomDeleted(Guid roomId);
@@ -94,6 +97,12 @@ public sealed class NullRoomMedia : IRoomMedia
     }
 
     public event Action<Guid, Guid, string>? ParticipantData
+    {
+        add { }
+        remove { }
+    }
+
+    public event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed
     {
         add { }
         remove { }

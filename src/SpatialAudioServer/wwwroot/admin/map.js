@@ -7,7 +7,8 @@
 // written by the OpenSim module: os-webrtc-sas SasParcelMaps); other rooms are scaled to the people in them. The Recorded
 // view draws the same map from what replay.js says about a time in the past.
 
-import { $, escapeHtml, poll, request, setHtml } from "./lib.js";
+import { $, escapeHtml, poll, report, request, setHtml } from "./lib.js";
+import { statusText } from "./sources.js";
 import * as replay from "./replay.js";
 import { busiest, cellFor, describeSquare, drawHeat, heatKey, heatOf, squareAt } from "./heat.js";
 
@@ -25,6 +26,9 @@ const map = {
   keep: 300_000,         // ms
   trails: new Map(),     // participant id → [[when, x, y, z], …]
   selected: null,        // participant id
+  sources: [],           // the room's audio sources
+  source: null,          // the id of the one chosen
+  moving: null,          // which side of it the next press on the map places: "left", "right" or "both"
   recorded: false,       // the past, not now
   bounds: null,          // { extent, region, box } of the recorded period
   heat: null,            // what heat.js made of it
@@ -34,16 +38,17 @@ const map = {
 let asked = 0;
 
 export function show(roomId) {
-  Object.assign(map, { room: roomId, details: null, at: null, trails: new Map(), selected: null });
+  Object.assign(map, { room: roomId, details: null, at: null, trails: new Map(), selected: null, sources: [], source: null, moving: null });
   setRecorded(false);
   asked++;
-  for (const id of ["mapGround", "mapPeople", "mapPerson", "mapKey", "mapOff"]) setHtml($(id), "");
-  const stop = poll(1000, loadTrails);
-  return () => { stop(); replay.close(); map.room = null; };
+  for (const id of ["mapGround", "mapSources", "mapPeople", "mapPerson", "mapSource", "mapKey", "mapOff"]) setHtml($(id), "");
+  const stop = poll(1000, loadTrails), stopSources = poll(1000, loadSources);
+  return () => { stop(); stopSources(); replay.close(); map.room = null; };
 }
 
 function setRecorded(recorded) {
   map.recorded = recorded;
+  map.moving = null;
   map.bounds = map.heat = map.pointed = null;
   $("mapLive").setAttribute("aria-pressed", !recorded);
   $("mapRecorded").setAttribute("aria-pressed", recorded);
@@ -75,6 +80,18 @@ async function loadTrails() {
     trails.set(id, [...(map.trails.get(id) ?? []), ...points].filter(p => p[0] >= reply.at - map.keep));
   }
   map.trails = trails;
+}
+
+let askedSources = 0;
+
+async function loadSources() {
+  if (map.recorded || !map.details?.spatial) return; // recordings have people only
+  const request_ = ++askedSources, room = map.room;
+  let sources;
+  try { sources = await request("GET", `/api/rooms/${encodeURIComponent(room)}/sources`); } catch { return; }
+  if (request_ !== askedSources || room !== map.room) return;
+  map.sources = sources;
+  render();
 }
 
 // ---------------------------------------------------------------------------------------------- what is on the map
@@ -147,7 +164,10 @@ function render() {
   const scene = (map.recorded ? replay.scene() : liveScene()) ?? { people: [], now: 0, keep: 1, jump: JUMP, extent: [] };
   const people = scene.people.filter(p => inside(region, p.position))
     .map(p => ({ ...p, trail: p.trail.filter(([, x, y]) => inside(region, { x, y })) }));
-  const view = viewOf(region, !scene.extent ? boxOf(region, people.flatMap(p => [[0, p.position.x, p.position.y], ...p.trail])) : recordedBox(region, scene.extent));
+  const sources = scene.extent ? [] : map.sources;
+  // Without a region the map is as large as what is on it.
+  const places = region ? [] : sources.flatMap(s => [s.position, s.rightPosition]).filter(Boolean).map(p => [0, p.x, p.y]);
+  const view = viewOf(region, !scene.extent ? boxOf(region, [...people.flatMap(p => [[0, p.position.x, p.position.y], ...p.trail]), ...places]) : recordedBox(region, scene.extent));
 
   const room = $("mapPlot").clientWidth - MARGIN.left - MARGIN.right;
   if (room <= 0) return;
@@ -168,15 +188,22 @@ function render() {
   map.toRoom = (x, y) => ({ x: view.x + (x - MARGIN.left) / scale, y: view.y + (MARGIN.top + height - y) / scale });
   $("map").classList.toggle("with-heat", !!scene.heat);
   $("heatBusiest").hidden = !scene.heat;
+  if (!sources.some(s => s.id === map.source)) map.source = map.moving = null;
+  $("map").classList.toggle("placing", map.moving !== null);
+  const onSource = document.activeElement?.closest?.("#mapSources [data-source]")?.dataset.source;
+  setHtml($("mapSources"), drawSources(sources, region, px, py));
+  if (onSource && !$("mapSources").contains(document.activeElement)) $("mapSources").querySelector(`[data-source="${CSS.escape(onSource)}"]`)?.focus();
+  setHtml($("mapSource"), describeSource(sources.find(s => s.id === map.source), region));
   if (scene.heat) return renderHeat(scene, region, view, px, py, parcel, voiceOff);
 
   if (!people.some(p => p.id === map.selected)) map.selected = null;
   const focused = document.activeElement?.closest?.("#mapPeople [data-person]")?.dataset.person;
-  setHtml($("mapPeople"), `<g clip-path="url(#mapClip)">${people.map(p => trail(p, scene, px, py)).join("")}</g>${dots(people, px, py, frame)}`);
+  setHtml($("mapPeople"), `<g clip-path="url(#mapClip)">${people.map(p => trail(p, scene, px, py)).join("")}</g>${dots(people, px, py, frame, sourceSpace(sources, region, px, py))}`);
   if (focused && !$("mapPeople").contains(document.activeElement)) $("mapPeople").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
 
   const key = [map.recorded ? "Hollow: has left."
     : `Trails: the last ${Math.round(map.keep / 60000)} minutes. Ringed: talking. The line from a dot is the way that person faces.`];
+  if (sources.length) key.push("Diamonds: audio sources.");
   if (region && parcel) key.push("Shaded: this room's parcel.");
   if (region && voiceOff) key.push("Striped: no voice.");
   setHtml($("mapKey"), key.join(" "));
@@ -307,8 +334,8 @@ function facingOf(p) {
   return q ? 2 * Math.atan2(q.z, q.w) : null;
 }
 
-function dots(people, px, py, frame) {
-  const taken = people.map(p => ({ left: px(p.position.x) - 6, right: px(p.position.x) + 6, top: py(p.position.y) - 6, bottom: py(p.position.y) + 6 }));
+function dots(people, px, py, frame, others) {
+  const taken = [...others, ...people.map(p => ({ left: px(p.position.x) - 6, right: px(p.position.x) + 6, top: py(p.position.y) - 6, bottom: py(p.position.y) + 6 }))];
   const first = p => p.id === map.selected ? 0 : p.talking ? 1 : 2; // who gets a label when there is not room for all
   const labels = new Map();
   for (const p of [...people].sort((a, b) => first(a) - first(b))) {
@@ -332,6 +359,56 @@ function dots(people, px, py, frame) {
   }).join("");
 }
 
+/** Diamonds; a stereo source's two sides are joined. Those outside the region are left out, as people are. */
+function drawSources(sources, region, px, py) {
+  return sources.map(s => {
+    const sides = [s.position, s.rightPosition].filter(p => p && inside(region, p)).map(p => [px(p.x), py(p.y)]);
+    if (!sides.length) return "";
+    const name = sourceLabel(s), [[x, y]] = sides;
+    return `<g class="source ${s.status === "playing" ? "" : " quiet"}${s.id === map.source ? " selected" : ""}" data-source="${s.id}" role="button" tabindex="0"
+      aria-pressed="${s.id === map.source}" aria-label="Audio source ${escapeHtml(s.name)}, ${escapeHtml(statusText(s))}">
+      ${sides.length === 2 ? `<path class="join" d="M${sides[0]}L${sides[1]}"/>` : ""}
+      ${sides.map(([sx, sy], i) => `<circle class="hit" cx="${sx}" cy="${sy}" r="14"/><path class="mark" d="M${sx} ${sy - 9}l9 9l-9 9l-9 -9Z"/>${
+        s.rightPosition ? `<text class="side" x="${sx}" y="${sy + 21}" text-anchor="middle">${sides.length === 2 && i || !inside(region, s.position) ? "R" : "L"}</text>` : ""}`).join("")}
+      <text x="${x + 13}" y="${y + 4}">${escapeHtml(name)}</text></g>`;
+  }).join("");
+}
+
+const sourceLabel = s => s.name.length > 24 ? `${s.name.slice(0, 23)}…` : s.name;
+
+/** Where the sources' marks and names are, for the people's names to keep clear of. */
+function sourceSpace(sources, region, px, py) {
+  return sources.flatMap(s => [s.position, s.rightPosition].filter(p => p && inside(region, p)).map((p, i) => {
+    const x = px(p.x), y = py(p.y);
+    return { left: x - 9, right: x + (i ? 9 : 13 + sourceLabel(s).length * 6.6), top: y - 9, bottom: y + (s.rightPosition ? 22 : 9) };
+  }));
+}
+
+function describeSource(s, region) {
+  if (!s) return "";
+  const at = p => `${(p.x - (region?.x ?? 0)).toFixed(1)}, ${(p.y - (region?.y ?? 0)).toFixed(1)}, height ${p.z.toFixed(1)} m`;
+  const move = (side, label) => ` <button class="small" type="button" data-move="${side}" aria-pressed="${map.moving === side}">${label}</button>`;
+  return `<strong>${escapeHtml(s.name)}</strong> <span class="id">${escapeHtml(s.url)}</span> ${escapeHtml(statusText(s))}, volume ${s.volume}, at ` +
+    (s.rightPosition ? `${at(s.position)} (left) and ${at(s.rightPosition)} (right)` + move("left", "Move left") + move("right", "Move right") + move("both", "Move both")
+      : at(s.position) + move("left", "Move")) +
+    (map.moving ? ` <span class="hint">Press on the map where it should be, or Esc to leave it.</span>` : "");
+}
+
+/** Puts the chosen source where the map was pressed, at the height it had. */
+async function place({ x, y }) {
+  const s = map.sources.find(o => o.id === map.source), side = map.moving, room = map.room;
+  map.moving = null;
+  if (!s) return render();
+  const body = { id: s.id };
+  if (side !== "right") body.position = { x, y, z: s.position.z };
+  if (side === "right") body.rightPosition = { x, y, z: s.rightPosition.z };
+  if (side === "both") body.rightPosition = { x: x + s.rightPosition.x - s.position.x, y: y + s.rightPosition.y - s.position.y, z: s.rightPosition.z };
+  render();
+  try { await request("POST", `/api/rooms/${encodeURIComponent(room)}/sources/positions`, { sources: [body] }); }
+  catch (e) { report(e); }
+  if (room === map.room) loadSources();
+}
+
 function describe(p, region, any) {
   if (!p) return any ? `<span class="hint">Choose a dot to see who it is and to follow their trail.</span>` : "";
   const at = p.position, { facing } = p, degrees = facing === null ? null : (Math.round(facing * 180 / Math.PI) % 360 + 360) % 360;
@@ -343,7 +420,16 @@ function describe(p, region, any) {
 // ---------------------------------------------------------------------------------------------- wiring
 
 function choose(event) {
-  const person = event.target.closest("[data-person]")?.dataset.person ?? null;
+  if (map.moving && event.type === "pointerdown") {
+    const box = $("map").getBoundingClientRect(), to = map.toRoom(event.clientX - box.left, event.clientY - box.top);
+    if (inside(regionOf(map.details), to)) place(to);
+    return;
+  }
+  // A source may be where someone stands: a press chooses both.
+  const under = event.type === "pointerdown" ? document.elementsFromPoint(event.clientX, event.clientY) : [event.target];
+  const source = under.map(e => e.closest("#map [data-source]")).find(Boolean)?.dataset.source ?? null;
+  map.source = source === map.source ? null : source;
+  const person = under.map(e => e.closest("#map [data-person]")).find(Boolean)?.dataset.person ?? null;
   map.selected = person === map.selected ? null : person;
   render();
 }
@@ -357,8 +443,19 @@ $("map").onpointermove = event => {
 };
 $("map").onkeydown = event => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(event); }
-  else if (event.key === "Escape") { map.selected = null; render(); }
+  else if (event.key === "Escape") {
+    if (map.moving) map.moving = null; else map.selected = map.source = null;
+    render();
+  }
 };
+$("mapSource").onclick = event => {
+  const side = event.target.closest("[data-move]")?.dataset.move;
+  if (!side) return;
+  map.moving = side === map.moving ? null : side;
+  render();
+  $("mapSource").querySelector(`[data-move="${side}"]`)?.focus();
+};
+$("mapSource").onkeydown = event => { if (event.key === "Escape") { map.moving = null; render(); } };
 $("mapZoom").onchange = render;
 $("mapLive").onclick = () => { if (map.recorded) { setRecorded(false); loadTrails(); } };
 $("mapRecorded").onclick = () => { if (!map.recorded) setRecorded(true); };

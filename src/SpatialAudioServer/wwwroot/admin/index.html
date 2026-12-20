@@ -131,6 +131,7 @@
         <div class="tabs" id="roomTabs" role="tablist" aria-label="Room">
           <a role="tab" id="tab-participants" aria-controls="panel-participants">Participants</a>
           <a role="tab" id="tab-map" aria-controls="panel-map">Map</a>
+          <a role="tab" id="tab-sources" aria-controls="panel-sources" hidden>Sources</a>
           <a role="tab" id="tab-acoustics" aria-controls="panel-acoustics">Acoustics</a>
           <a role="tab" id="tab-history" aria-controls="panel-history">History</a>
         </div>
@@ -184,8 +185,9 @@
                 </select></label>
               </div>
             </div>
-            <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people in this room"><g id="mapGround"></g><g id="mapPeople"></g></svg></div>
+            <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people and audio sources in this room"><g id="mapGround"></g><g id="mapSources"></g><g id="mapPeople"></g></svg></div>
             <p id="mapPerson"></p>
+            <p id="mapSource"></p>
             <p class="hint" id="mapOff"></p>
             <details id="heatBusiest" hidden>
               <summary>The busiest places</summary>
@@ -197,6 +199,35 @@
               <div id="replayPeople"></div>
             </details>
           </div>
+        </div>
+        <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
+          <p class="hint">Files played into this room from a place in it, for everyone to hear.</p>
+          <p class="warn" id="sourcesNote" role="status"></p>
+          <div class="table-wrap">
+            <table id="sources">
+              <thead><tr><th>Source</th><th>Status</th><th>Place (east, north, height)</th><th>Volume</th><th>Loop</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <details id="addSource">
+            <summary>Add a source</summary>
+            <form id="sourceForm" class="event-filters">
+              <label>File <select id="sourceFile" required></select></label>
+              <label>Name <input id="sourceName" maxlength="200" required></label>
+              <div class="field-like">Place (east, north, height)
+                <span class="place" id="sourcePlace"><input type="number" step="any" required aria-label="East"><input type="number" step="any" required aria-label="North"><input type="number" step="any" required aria-label="Height"></span>
+              </div>
+              <label>Fill in the place of <select id="sourceAt"></select></label>
+              <label class="check"><input type="checkbox" id="sourceStereo"> Stereo, with the right side somewhere else</label>
+              <div class="field-like" id="sourceRightField" hidden>Right side
+                <span class="place" id="sourceRight"><input type="number" step="any" aria-label="Right side: east"><input type="number" step="any" aria-label="Right side: north"><input type="number" step="any" aria-label="Right side: height"></span>
+              </div>
+              <label>Volume <input id="sourceVolume" class="gain" type="number" min="0" max="4" step="0.1" value="1" required></label>
+              <label class="check"><input type="checkbox" id="sourceLoop" checked> Loop</label>
+              <button type="submit">Add</button>
+            </form>
+            <p class="hint" id="sourceFolder"></p>
+          </details>
         </div>
         <div role="tabpanel" id="panel-acoustics" aria-labelledby="tab-acoustics" hidden>
           <p class="hint" id="acousticsNote"></p>

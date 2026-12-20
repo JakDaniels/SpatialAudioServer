@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using Gst;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SpatialAudioServer.LoadTest;
 using SpatialAudioServer.Media;
@@ -200,6 +201,10 @@ public sealed class AudioSourceMediaTests : MediaTestBase
         await UntilAsync(once, AudioSourceStatus.Ended);
         await UntilAsync(await AddAsync(room.Id, new { name = "list", url = "file:list.ogg", position = at }), AudioSourceStatus.Failed);
 
+        var failures = Server.Services.GetRequiredService<Storage.ActivityLog>().RecentEvents().Where(e => e.Kind == "source.failed").ToList();
+        Assert.Single(failures, e => e.Detail!.StartsWith("list: cannot be played"));
+        Assert.Single(failures, e => e.Detail!.StartsWith("none: file not found"));
+
         // A matrix room takes a source, and says that it is not heard.
         var other = await (await Api.PostAsJsonAsync("/api/rooms", new { name = "m", engine = "matrix", spatial = true })).Read<RoomSnapshot>();
         Assert.Equal(AudioSourceStatus.NotHeard, (await AddAsync(other.Id, new { name = "t", url = "file:tone.wav", position = at })).Status);
@@ -234,36 +239,7 @@ public sealed class AudioSourceMediaTests : MediaTestBase
         Skip.If(ElementFactory.Find(encoder.Split(' ')[0]) is null, $"no {encoder}");
         MakeFile($"tone.{extension}", encoder);
 
-        var source = new AudioSourceSnapshot(Guid.NewGuid(), Guid.NewGuid(), "tone", $"file:tone.{extension}", new Vec3(0, 0, 0), 1, true, true,
-            null, DateTimeOffset.UtcNow);
-        var channel = SourcePlayer.NewChannel(source.Id);
-        var samples = new List<float>();
-        using var pipeline = (Pipeline)Global.ParseLaunch(
-            $"interaudiosrc channel={channel} latency-time=40000000 period-time=20000000 ! " +
-            $"{AcousticEngine.MonoCaps} ! fakesink name=end")!;
-        using (var end = pipeline.GetByName("end"))
-        {
-            NativeProbes.AddDataProbe(end!.GetStaticPad("sink")!, data =>
-            {
-                lock (samples)
-                {
-                    samples.AddRange(MemoryMarshal.Cast<byte, float>(data));
-                }
-            });
-        }
-        pipeline.SetState(State.Playing);
-        var player = new SourcePlayer(source, channel, _media.Path, (_, _) => { }, NullLogger.Instance);
-        await System.Threading.Tasks.Task.Delay(6000);
-        Assert.Equal(AudioSourceStatus.Playing, player.State);
-        player.Dispose();
-        player.Join(TimeSpan.FromSeconds(5));
-        pipeline.SetState(State.Null);
-
-        float[] heard;
-        lock (samples)
-        {
-            heard = [.. samples];
-        }
+        var heard = await PlayAsync($"tone.{extension}", TimeSpan.Zero, TimeSpan.FromSeconds(6));
         var first = Array.FindIndex(heard, s => Math.Abs(s) > 0.05f);
         Assert.True(first >= 0, "nothing was heard");
         var rounds = heard.AsSpan(first, 5 * 48000);
@@ -286,5 +262,67 @@ public sealed class AudioSourceMediaTests : MediaTestBase
         var perRound = gaps.Sum(g => g.Ms) / 5;
         Assert.True(perRound <= mostSilentMsPerRound, $"{extension}: {perRound:F1} ms of silence a round: {where}");
         Console.WriteLine($"LOOP {extension}: {where}");
+    }
+
+    /// <summary>
+    /// The player decodes ahead, so a loop begun near its end (a room that fills again), or a very short one, is at its end
+    /// before it has begun to play.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(1000, 2600)]
+    [InlineData(1000, 2990)]
+    [InlineData(300, 0)]
+    public async System.Threading.Tasks.Task A_loop_goes_round_wherever_it_starts(int fileMs, int startMs)
+    {
+        Server.CreateClient().Dispose(); // loads GStreamer
+        Skip.IfNot(SourcePlayer.Available, "GStreamer lacks what audio sources need");
+        MakeFile("tone.wav");
+        if (fileMs < 1000)
+        {
+            var whole = File.ReadAllBytes(_media.File("tone.wav"));
+            File.WriteAllBytes(_media.File("tone.wav"), whole[..(44 + (whole.Length - 44) * fileMs / 1000 / 8 * 8)]);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var heard = await PlayAsync("tone.wav", TimeSpan.FromMilliseconds(startMs), TimeSpan.FromSeconds(2.5));
+            Assert.Contains(heard.AsSpan(heard.Length - 12000).ToArray(), s => Math.Abs(s) > 0.05f);
+        }
+    }
+
+    /// <summary>What a looped file's player hands over in a while, begun as if it had been going for some time.</summary>
+    private async System.Threading.Tasks.Task<float[]> PlayAsync(string file, TimeSpan from, TimeSpan time)
+    {
+        var source = new AudioSourceSnapshot(Guid.NewGuid(), Guid.NewGuid(), "tone", $"file:{file}", new Vec3(0, 0, 0), 1, true, true,
+            null, DateTimeOffset.UtcNow)
+        {
+            Clock = new PlayClock(from, DateTimeOffset.UtcNow, 0),
+        };
+        var channel = SourcePlayer.NewChannel(source.Id);
+        var samples = new List<float>();
+        using var pipeline = (Pipeline)Global.ParseLaunch(
+            $"interaudiosrc channel={channel} latency-time=40000000 period-time=20000000 ! " +
+            $"{AcousticEngine.MonoCaps} ! fakesink name=end")!;
+        using (var end = pipeline.GetByName("end"))
+        {
+            NativeProbes.AddDataProbe(end!.GetStaticPad("sink")!, data =>
+            {
+                lock (samples)
+                {
+                    samples.AddRange(MemoryMarshal.Cast<byte, float>(data));
+                }
+            });
+        }
+        pipeline.SetState(State.Playing);
+        var player = new SourcePlayer(source, channel, _media.Path, (_, _) => { }, (_, _) => { }, NullLogger.Instance);
+        await System.Threading.Tasks.Task.Delay(time);
+        Assert.Equal(AudioSourceStatus.Playing, player.State);
+        player.Dispose();
+        player.Join(TimeSpan.FromSeconds(5));
+        pipeline.SetState(State.Null);
+
+        lock (samples)
+        {
+            return [.. samples];
+        }
     }
 }

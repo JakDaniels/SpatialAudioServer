@@ -1,0 +1,197 @@
+// Copyright 2026 Simon Annetts/Jak Daniels
+// SPDX-License-Identifier: Apache-2.0
+
+// The Sources tab of a room's page (room.js): the files played into the room, and adding one. Places are shown from the
+// region's corner, as on the map and in viewers; the API's are the room's own.
+
+import { $, escapeHtml, flash, poll, report, request, setHtml } from "./lib.js";
+import { regionOf } from "./map.js";
+
+const STATUS = { // what to say, and how it looks
+  playing: ["playing", "connected"], paused: ["paused", ""], waiting: ["waiting for people", ""], starting: ["starting", "connecting"],
+  ended: ["ended", ""], fileNotFound: ["file not found", "failed"], failed: ["cannot be played", "failed"], notHeard: ["not heard", "failed"],
+};
+export const statusText = source => STATUS[source.status]?.[0] ?? source.status;
+
+const tab = { room: null, details: null, sources: null, choices: null, filled: false };
+let asked = 0;
+
+export function show(roomId) {
+  if (tab.room !== roomId) Object.assign(tab, { room: roomId, sources: null, filled: false });
+  tab.details = null;
+  setHtml($("sources").tBodies[0], "");
+  $("sourcesNote").textContent = "";
+  $("addSource").open = false;
+  loadChoices();
+  const stop = poll(1000, load);
+  return () => { stop(); tab.room = null; };
+}
+
+/** The room's details, from room.js, once a second. */
+export function draw(details) {
+  tab.details = details;
+  const engine = (details.inUse ?? details).engine;
+  $("sourcesNote").textContent = !details.spatial ? "This room is not spatial, so it plays no sources."
+    : tab.choices && !tab.choices.enabled ? "Audio sources are turned off on this server (Media:Sources:Enabled)."
+    : engine !== "acoustic" ? `This room uses the ${engine} engine. Only the acoustic engine plays sources, so nobody hears these.`
+    : tab.sources?.some(s => s.status === "notHeard") ? "This server cannot play sources: its log says what it lacks." : "";
+  const people = details.participants.filter(p => p.position);
+  if (document.activeElement !== $("sourceAt")) {
+    setHtml($("sourceAt"), `<option value="">choose a person…</option>` +
+      people.map(p => `<option value="${p.id}">${escapeHtml(p.displayName)}</option>`).join(""));
+  }
+  if (!tab.filled) {
+    tab.filled = true;
+    const region = regionOf(details);
+    fill($("sourcePlace"), region ? { x: region.sizeX / 2, y: region.sizeY / 2, z: 25 } : { x: 0, y: 0, z: 0 });
+  }
+  render();
+}
+
+async function load() {
+  const room = tab.room, request_ = ++asked;
+  let sources;
+  try { sources = await request("GET", `/api/rooms/${encodeURIComponent(room)}/sources`); } catch { return; }
+  if (room !== tab.room || request_ !== asked) return;
+  tab.sources = sources;
+  render();
+}
+
+async function loadChoices() {
+  try { tab.choices = await request("GET", "/api/admin/source-files"); } catch { return; }
+  const { files, folder, maxPerRoom, maxTotal } = tab.choices, was = $("sourceFile").value;
+  $("sourceFile").innerHTML = files.map(f => `<option>${escapeHtml(f)}</option>`).join("");
+  if (files.includes(was)) $("sourceFile").value = was;
+  $("sourceFolder").textContent = (files.length ? "" : "There are no files to play yet. ") +
+    `Put WAV, Ogg, FLAC or MP3 files in ${folder} on the server. At most ${maxPerRoom} sources in a room, and ${maxTotal} on this server.`;
+  suggestName();
+}
+
+// ---------------------------------------------------------------------------------------------- places
+
+const corner = () => (tab.details && regionOf(tab.details)) ?? { x: 0, y: 0 };
+const round = v => +v.toFixed(2);
+const shown = p => ({ x: round(p.x - corner().x), y: round(p.y - corner().y), z: round(p.z) });
+const stored = p => ({ x: p.x + corner().x, y: p.y + corner().y, z: p.z });
+
+function fill(place, { x, y, z }) {
+  [x, y, z].forEach((v, i) => { place.querySelectorAll("input")[i].value = round(v); });
+}
+
+/** What is typed in, or null if a number is missing. */
+function read(place) {
+  const [x, y, z] = [...place.querySelectorAll("input")].map(i => i.value === "" ? NaN : Number(i.value));
+  return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
+}
+
+// ---------------------------------------------------------------------------------------------- the list
+
+function render() {
+  if (!tab.sources || !tab.details) return;
+  const table = $("sources"), focused = table.contains(document.activeElement) ? document.activeElement : null;
+  if (focused?.matches("input[type=number]")) return; // don't fight someone typing
+  setHtml(table.tBodies[0], tab.sources.map(row).join("") || `<tr><td colspan="6" class="hint">No sources in this room.</td></tr>`);
+  if (focused && !focused.isConnected) table.querySelector(`[data-focus="${CSS.escape(focused.dataset.focus)}"]`)?.focus();
+}
+
+const time = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function row(s) {
+  const [text, look] = STATUS[s.status] ?? [s.status, ""], name = escapeHtml(s.name);
+  const at = s.positionSeconds != null && !["fileNotFound", "failed", "notHeard"].includes(s.status)
+    ? `<div class="id">${time(s.positionSeconds)}${s.durationSeconds != null ? ` of ${time(s.durationSeconds)}` : ""}</div>` : "";
+  const place = (p, side) => { // side: what the API calls it
+    const label = s.rightPosition ? side === "position" ? "left" : "right" : "";
+    const values = shown(p);
+    return `<div class="place" data-side="${side}">${["x", "y", "z"].map((k, i) =>
+      `<input type="number" step="any" value="${values[k]}" data-was="${values[k]}" aria-label="${name}: ${label} ${["east", "north", "height"][i]}" data-focus="${s.id}${side}${k}">`).join("")}${label && ` <span class="hint">${label}</span>`}</div>`;
+  };
+  const button = (act, label, more = "") => `<button class="small ${more}" type="button" data-act="${act}" data-focus="${s.id}${act}" aria-label="${label} ${name}">${label}</button>`;
+  return `
+    <tr data-source="${s.id}">
+      <td class="who">${name}${s.rightPosition ? `<span class="tag">stereo</span>` : ""}<div class="id">${escapeHtml(s.url)}</div>${
+        s.owner ? `<div class="hint">Belongs to <span class="id">${escapeHtml(s.owner)}</span>, which may change it again.</div>` : ""}</td>
+      <td><span class="badge ${look}">${escapeHtml(text)}</span>${at}</td>
+      <td>${place(s.position, "position")}${s.rightPosition ? place(s.rightPosition, "rightPosition") : ""}</td>
+      <td><input class="gain" type="number" min="0" max="4" step="0.1" value="${s.volume}" data-was="${s.volume}" data-volume data-focus="${s.id}volume" aria-label="Volume of ${name}" title="1 = as recorded"></td>
+      <td><input type="checkbox" data-loop data-focus="${s.id}loop" aria-label="Loop ${name}"${s.loop ? " checked" : ""}></td>
+      <td>${button("play", s.playing && s.status !== "ended" ? "Pause" : "Play")} ${button("restart", "Restart")} ${button("stereo", s.rightPosition ? "Mono" : "Stereo")} ${button("remove", "Remove", "danger")}</td>
+    </tr>`;
+}
+
+async function send(method, path, body) {
+  const room = tab.room;
+  try { await request(method, `/api/rooms/${encodeURIComponent(room)}/sources${path}`, body); }
+  catch (e) { report(e); return false; }
+  finally { if (room === tab.room) await load(); }
+  return true;
+}
+
+$("sources").onclick = event => {
+  const button = event.target.closest("[data-act]");
+  if (!button) return;
+  const s = tab.sources.find(x => x.id === button.closest("tr").dataset.source), path = `/${s.id}`;
+  switch (button.dataset.act) {
+    case "play": send("PATCH", path, s.status === "ended" ? { playing: true, restart: true } : { playing: !s.playing }); break;
+    case "restart": send("PATCH", path, { restart: true, playing: true }); break;
+    case "stereo": // the right side starts 4 m to the east
+      send("PATCH", path, s.rightPosition ? { stereo: false } : { rightPosition: { ...s.position, x: s.position.x + 4 } }); break;
+    case "remove": if (confirm(`Remove ${s.name} from the room?`)) send("DELETE", path); break;
+  }
+};
+
+$("sources").onchange = event => {
+  const input = event.target, path = `/${input.closest("tr").dataset.source}`;
+  if (input.matches("[data-loop]")) send("PATCH", path, { loop: input.checked });
+  else if (input.matches("[data-volume]")) {
+    if (input.value === "" || !input.reportValidity()) { input.value = input.dataset.was; return; }
+    send("PATCH", path, { volume: Number(input.value) });
+  } else {
+    const place = input.closest("[data-side]"), to = read(place);
+    if (!to) { input.value = input.dataset.was; return; }
+    send("PATCH", path, { [place.dataset.side]: stored(to) });
+  }
+};
+$("sources").addEventListener("focusout", () => setTimeout(render)); // what arrived while someone was typing
+$("sources").onkeydown = event => { if (event.key === "Enter" && event.target.matches("input[type=number]")) event.target.blur(); };
+
+// ---------------------------------------------------------------------------------------------- adding
+
+let suggested = "";
+
+/** The file's name without its ending, numbered if the room has that one; unless something else has been typed. */
+function suggestName() {
+  if ($("sourceName").value && $("sourceName").value !== suggested) return;
+  const name = $("sourceFile").value.replace(/\.[^.]+$/, ""), taken = new Set((tab.sources ?? []).map(s => s.name.toLowerCase()));
+  for (let i = 1; ; i++) {
+    suggested = i === 1 ? name : `${name} ${i}`;
+    if (!taken.has(suggested.toLowerCase())) break;
+  }
+  $("sourceName").value = suggested;
+}
+
+$("sourceFile").onchange = suggestName;
+$("addSource").ontoggle = () => { if ($("addSource").open) loadChoices(); };
+$("sourceAt").onchange = () => {
+  const person = tab.details?.participants.find(p => p.id === $("sourceAt").value);
+  if (person?.position) fill($("sourcePlace"), shown(person.position));
+  $("sourceAt").value = "";
+};
+$("sourceStereo").onchange = () => {
+  const on = $("sourceStereo").checked, left = read($("sourcePlace"));
+  $("sourceRightField").hidden = !on;
+  if (on && left && !read($("sourceRight"))) fill($("sourceRight"), { ...left, x: left.x + 4 });
+};
+$("sourceForm").onsubmit = async event => {
+  event.preventDefault();
+  const left = read($("sourcePlace")), right = $("sourceStereo").checked ? read($("sourceRight")) : null;
+  if (!left || ($("sourceStereo").checked && !right)) { alert("The place needs three numbers: east, north and height."); return; }
+  const added = await send("POST", "", {
+    name: $("sourceName").value, url: `file:${$("sourceFile").value}`, position: stored(left),
+    rightPosition: right && stored(right), volume: Number($("sourceVolume").value), loop: $("sourceLoop").checked,
+  });
+  if (!added) return;
+  $("sourceName").value = "";
+  suggestName();
+  flash(event.submitter ?? $("sourceForm").querySelector("button"), "Added");
+};
