@@ -210,6 +210,8 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
   - *Range:* **one number**, metres to silence, which stretches the room's distance curve (its shape kept); volume
     stays separate (louder at every distance). The mixer's three values (`reference-distance`, `rolloff`, `max-range`)
     stay available underneath. Listeners beyond it cost nothing.
+    No separate range behind: the shape's lower level behind already makes the sound fade out sooner there (quieter is
+    heard like further away), and an outer level of 0 makes it silent behind.
   - *Rooms:* a source is heard **only in its own room**, as voices are. Loud sounds reaching neighbouring parcels'
     rooms is for later discussion (#60).
   - *Silence gate:* **off by default for sources** (music needs its quiet passages; at most 4 per room, so the saving is small).
