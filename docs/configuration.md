@@ -119,7 +119,7 @@ in the admin pages, or through the API.
    ```
 
 2. In the admin pages, open the room's **Sources** tab and choose **Add a source**. There you can also pause, move, change
-   and remove sources. On the **Map** tab they are diamonds: choose one, then **Move**, and press where it should be.
+   and remove sources, and **Change** what one plays (another file, or a stream's address) without making it again. On the **Map** tab they are diamonds: choose one, then **Move**, and press where it should be.
 
    Or with the API, by the room's id or its external id (for an OpenSim region, `region:` and its UUID):
 
@@ -142,7 +142,10 @@ in the admin pages, or through the API.
 | `DELETE /sources/{sourceId}` | remove |
 
 - **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. For a loop, use any but MP3:
-  MP3 files have a few hundredths of a second of silence at their ends.
+  MP3 files have a few hundredths of a second of silence at their ends. The Linux packages bring all of these (and AAC,
+  for web streams) through the GStreamer packages they depend on; the Windows installer brings all but AAC. Sources
+  need GStreamer's `inter` plugin (in plugins-bad): without it the server runs, says so in its log at start-up, and
+  plays none.
 - **Stereo:** with a `rightPosition`, the left side is heard from `position` and the right from `rightPosition`, like two
   loudspeakers; moving one leaves the other where it is. Without one, a stereo file is mixed down to mono. Changing
   between the two breaks the sound off for a moment.
@@ -150,14 +153,14 @@ in the admin pages, or through the API.
   nothing is played, but the file goes on in time: it carries on from where it would have got to.
 - **`status`** is `waiting` (nobody is in the room), `starting`, `playing`, `paused`, `ended`, `fileNotFound`, `failed`
   (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
-  turned off). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
+  turned off); for web streams also `buffering`, `reconnecting` and `refused` (below). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
 - Sources are heard the same in every direction, fade with distance as voices do, and do not count as people.
 
 ### Web streams
 
 A source's `url` may also be the `http://` or `https://` address of a stream (an internet radio station, Icecast or
 Shoutcast) or of a playlist naming one (`.m3u` or `.pls`: its first entry is played). The formats are those of files,
-and AAC where the server's GStreamer has a decoder for it (on Ubuntu and Debian, `gstreamer1.0-libav`). HLS streams
+and AAC where the server's GStreamer has a decoder for it (the Linux packages do; the Windows installer does not). HLS streams
 (`.m3u8` with segments) are refused.
 
 - **Joined live:** a stream has no place in time and no length. Paused, the server lets go of it; played again, it

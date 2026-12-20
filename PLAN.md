@@ -210,8 +210,11 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
 - **Music through the voice settings** (Opus, 64 kbit/s stereo, complexity 5): fine by ear, in the web client and in-world
   (2026-12-20), also while walking about and while sources were moved.
 - **Not known yet:** the cost in a full room; whether the mixer's silence gate (−50 dBFS for 0.8 s) cuts quiet passages or
-  fade-outs (not heard yet: the music tried had none); and whether Fedora's
-  plugins-bad-free has `inter` (without it the server runs and plays no sources).
+  fade-outs (not heard yet: the music tried had none).
+- **Formats by platform** (from the packages' file lists, 2026-12-20; only Ubuntu tried): Ubuntu/Debian
+  `plugins-bad` and Fedora `plugins-bad-free` both have `inter` and an AAC decoder (`faad`; Fedora also `fdkaac`),
+  `plugins-good` has `mpg123`, `id3demux`, `flac`: all from the packages the .deb/.rpm already require. The Windows MSI
+  gathers `inter`, `mpg123`, `id3demux` but no AAC decoder (adding `libav` would bring ffmpeg's DLLs).
 - **Direction, range and gate (step 4, decided 2026-12-20; needs acousticmultimixer#12):**
   - *Direction:* a cone (full level inside an inner angle, an outer level and a low-pass outside an outer angle), in 3D.
     Set by **named shapes** (`everywhere`, the default; e.g. `speaker`, `horn`), with the raw values for those who want
