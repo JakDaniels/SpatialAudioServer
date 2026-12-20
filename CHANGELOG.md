@@ -4,7 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
-- Server: a Map tab on a spatial room's admin page shows where everyone is, which way they face, who is talking, and where they have been in the last five minutes, over the region's grid and the parcel's shape. The trails are kept in memory only.
+- Server: a Map tab on a spatial room's admin page shows where everyone is, which way they face, who is talking, and where they have been in the last five minutes, over the region's grid and the parcel's shape. Its Recorded view plays back how people moved in the past.
+- **Server: it now records how people move in spatial rooms**, for that map: kept as long as the event log (a year unless you changed it) and up to 1 GB, in a file of its own beside the database. Set `Storage:RecordPaths` to `false` to record nothing. `docs/configuration.md` now lists everything the server keeps about people.
 
 ## 0.9.0 (2026-12-19)
 

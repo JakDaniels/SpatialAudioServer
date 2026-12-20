@@ -216,6 +216,21 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 .map-head { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; margin-bottom: .5rem; font-size: .88rem; }
 .map-head .hint, #mapOff { margin: 0; }
 .map-head .check { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.map-head label { color: var(--muted); white-space: nowrap; }
+.map-head label.check { color: var(--text); }
+.map-head select, .map-head input[type=datetime-local] { font-size: .88rem; padding: .2rem .4rem; }
+.map-modes { display: inline-flex; gap: .25rem; }
+.map-modes button[aria-pressed=true] { background: var(--card); color: var(--text); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+#replay .map-head { align-items: center; }
+#replayTime { flex: 1 1 14rem; min-width: 8rem; max-width: 30rem; padding: 0; }
+#replayNow { font-variant-numeric: tabular-nums; }
+#replayPlay { min-width: 4.2rem; }
+#replayWho { font-size: .88rem; margin-top: .5rem; }
+#replayWho summary { cursor: pointer; }
+#replayPeople { display: flex; flex-wrap: wrap; gap: .3rem 1.25rem; max-height: 14rem; overflow: auto; }
+#replayPeople label { display: inline-flex; gap: .3rem; align-items: center; }
+#map .person.gone .dot { fill: var(--card); stroke: var(--series-1); }
+#map .person.gone text { fill: var(--muted); }
 #mapPlot { min-width: 0; overflow: hidden; }
 #map { display: block; }
 #map text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }

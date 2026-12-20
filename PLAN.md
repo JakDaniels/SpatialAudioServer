@@ -163,8 +163,13 @@ their trails of the last 5 minutes. Positions are read from the room manager onc
 the requests and viewer messages that set them do no extra work; a point is kept after a move of half a metre, in memory
 only. The browser asks `GET /api/admin/rooms/{id}/trails?after=` for new points alone. The region's corner and size, the
 parcel's shape and the ground without voice come from the room's metadata, written by the OpenSim module; other rooms are
-scaled to the people in them. Names are shown: admins already see them in the event log and the room's history. Recording
-the paths (kept as long as the event log, `Storage:KeepEventsFor`), playback and a heat map are the issue's later steps.
+scaled to the people in them. Names are shown: admins already see them in the event log and the room's history.
+
+Recording (`Monitoring/RoomPaths.cs`, `Storage/PathStore.cs`, `replay.js`): the same points, written once a minute to their
+own file (`<database>-paths.db`), which keeps the main one small and can be deleted. 8 bytes a point, tied to the session,
+which has the name. On by default (`Storage:RecordPaths`); kept as long as the event log (`Storage:KeepEventsFor`), up to
+`Storage:MaxPathsMegabytes`, and not after the room is deleted. A crash loses a minute at most. `GET …/paths?from=&to=` gives up to a week, thinned out
+beyond 40,000 points. Facing and talking are not recorded. A heat map is the issue's last step.
 
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and

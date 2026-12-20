@@ -50,8 +50,17 @@ public sealed class StorageOptions
     /// <summary>SQLite database file (relative to the content root).</summary>
     public string DatabasePath { get; set; } = "data/spatialaudio.db";
 
-    /// <summary>Events older than this are deleted from the event log; 0 keeps them for ever.</summary>
+    /// <summary>Events older than this are deleted from the event log, and recorded paths too; 0 keeps them for ever.</summary>
     public TimeSpan KeepEventsFor { get; set; } = TimeSpan.FromDays(365);
+
+    /// <summary>
+    /// Record how people move in spatial rooms, for the admin's map; kept as long as events are
+    /// (<see cref="KeepEventsFor"/>), in a file beside the database.
+    /// </summary>
+    public bool RecordPaths { get; set; } = true;
+
+    /// <summary>The most the recorded paths may take; the oldest go first. 0 = no limit.</summary>
+    public int MaxPathsMegabytes { get; set; } = 1024;
 }
 
 /// <summary>Section "Auth".</summary>

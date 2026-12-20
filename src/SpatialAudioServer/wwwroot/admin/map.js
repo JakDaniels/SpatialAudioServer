@@ -4,9 +4,11 @@
 // The room's Map tab (#/rooms/<id>/map): where everyone is, which way they face, and where they have been in the last few
 // minutes. room.js refreshes the people once a second and calls draw; only the trails are fetched here. Positions are
 // metres, x east and y north. A region's room knows its corner and size, a parcel's room its shape (the room's metadata,
-// written by the OpenSim module: os-webrtc-sas SasParcelMaps); other rooms are scaled to the people in them.
+// written by the OpenSim module: os-webrtc-sas SasParcelMaps); other rooms are scaled to the people in them. The Recorded
+// view draws the same map from what replay.js says about a time in the past.
 
 import { $, escapeHtml, poll, request, setHtml } from "./lib.js";
+import * as replay from "./replay.js";
 
 const JUMP = 50;          // metres between two points a trail does not join up: a teleport
 const FADES = 5;          // steps a trail fades in
@@ -22,15 +24,29 @@ const map = {
   keep: 300_000,         // ms
   trails: new Map(),     // participant id → [[when, x, y, z], …]
   selected: null,        // participant id
+  recorded: false,       // the past, not now
+  bounds: null,          // { extent, region, box } of the recorded period
 };
 let asked = 0;
 
 export function show(roomId) {
   Object.assign(map, { room: roomId, details: null, at: null, trails: new Map(), selected: null });
+  setRecorded(false);
   asked++;
   for (const id of ["mapGround", "mapPeople", "mapPerson", "mapKey", "mapOff"]) setHtml($(id), "");
   const stop = poll(1000, loadTrails);
-  return () => { stop(); map.room = null; };
+  return () => { stop(); replay.close(); map.room = null; };
+}
+
+function setRecorded(recorded) {
+  map.recorded = recorded;
+  map.bounds = null;
+  $("mapLive").setAttribute("aria-pressed", !recorded);
+  $("mapRecorded").setAttribute("aria-pressed", recorded);
+  $("replay").hidden = !recorded;
+  if (recorded) replay.open(map.room, render);
+  else { replay.close(); $("replayWho").hidden = true; }
+  render();
 }
 
 export function draw(details, talking) {
@@ -40,7 +56,7 @@ export function draw(details, talking) {
 }
 
 async function loadTrails() {
-  if (map.details && !map.details.spatial) return;
+  if (map.recorded || (map.details && !map.details.spatial)) return;
   const request_ = ++asked, room = map.room;
   let reply;
   try {
@@ -79,17 +95,23 @@ function cellsOf(shape) {
   return { width, height, cell, has };
 }
 
-/** The part of the world to show, in room coordinates. */
-function viewOf(region, places) {
-  if (region && !$("mapZoom").checked) return { x: region.x, y: region.y, width: region.sizeX, height: region.sizeY };
-  const points = places.flatMap(p => [[0, p.position.x, p.position.y], ...p.trail]);
-  if (points.length === 0) return region ? { x: region.x, y: region.y, width: region.sizeX, height: region.sizeY }
-    : { x: -SMALLEST_VIEW / 2, y: -SMALLEST_VIEW / 2, width: SMALLEST_VIEW, height: SMALLEST_VIEW };
+/** The smallest box around some points [when, x, y, …]; null if there are none (in the region). */
+function boxOf(region, points) {
   let [left, bottom, right, top] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [, x, y] of points) {
+    if (!inside(region, { x, y })) continue;
     left = Math.min(left, x); right = Math.max(right, x);
     bottom = Math.min(bottom, y); top = Math.max(top, y);
   }
+  return left <= right ? { left, bottom, right, top } : null;
+}
+
+/** The part of the world to show, in room coordinates. */
+function viewOf(region, box) {
+  if (region && !$("mapZoom").checked) return { x: region.x, y: region.y, width: region.sizeX, height: region.sizeY };
+  if (!box) return region ? { x: region.x, y: region.y, width: region.sizeX, height: region.sizeY }
+    : { x: -SMALLEST_VIEW / 2, y: -SMALLEST_VIEW / 2, width: SMALLEST_VIEW, height: SMALLEST_VIEW };
+  const { left, bottom, right, top } = box;
   // Square, with room around the edge, and in steps: so that it does not slide about with every footstep.
   const size = Math.max(SMALLEST_VIEW, Math.ceil(Math.max(right - left, top - bottom) * 1.25 / 10) * 10 + 10);
   const start = (from, to) => Math.round((from + to - size) / 2 / 5) * 5;
@@ -98,6 +120,14 @@ function viewOf(region, places) {
 
 const inside = (region, p) => !region ||
   (p.x >= region.x && p.y >= region.y && p.x <= region.x + region.sizeX && p.y <= region.y + region.sizeY);
+
+/** Who is where now, in the form replay.js gives the past. */
+function liveScene() {
+  const people = map.details.participants.filter(p => p.position).map(p => ({
+    ...p, facing: facingOf(p), talking: map.talking.has(p.id), trail: map.trails.get(p.id) ?? [],
+  }));
+  return { people, now: map.at ?? 0, keep: map.keep, jump: JUMP, extent: null };
+}
 
 // ---------------------------------------------------------------------------------------------- drawing
 
@@ -110,10 +140,10 @@ function render() {
 
   const region = regionOf(d);
   $("mapZoomLabel").hidden = !region;
-  const placed = d.participants.filter(p => p.position);
-  const people = placed.filter(p => inside(region, p.position))
-    .map(p => ({ ...p, trail: (map.trails.get(p.id) ?? []).filter(([, x, y]) => inside(region, { x, y })) }));
-  const view = viewOf(region, people);
+  const scene = (map.recorded ? replay.scene() : liveScene()) ?? { people: [], now: 0, keep: 1, jump: JUMP, extent: [] };
+  const people = scene.people.filter(p => inside(region, p.position))
+    .map(p => ({ ...p, trail: p.trail.filter(([, x, y]) => inside(region, { x, y })) }));
+  const view = viewOf(region, !scene.extent ? boxOf(region, people.flatMap(p => [[0, p.position.x, p.position.y], ...p.trail])) : recordedBox(region, scene.extent));
 
   const room = $("mapPlot").clientWidth - MARGIN.left - MARGIN.right;
   if (room <= 0) return;
@@ -123,28 +153,39 @@ function render() {
   $("map").setAttribute("width", width + MARGIN.left + MARGIN.right);
   $("map").setAttribute("height", height + MARGIN.top + MARGIN.bottom);
 
-  const parcel = region && cellsOf(d.metadata.parcel), voiceOff = region && cellsOf(d.metadata.voiceOff);
   const frame = { left: MARGIN.left, top: MARGIN.top, right: MARGIN.left + width, bottom: MARGIN.top + height };
-  setHtml($("mapGround"), ground({ view, region, parcel, voiceOff, px, py, frame }));
+  // Playback draws many times a second: the ground only when it has changed.
+  const { parcel, voiceOff } = d.metadata ?? {}, looks = JSON.stringify([view, scale, region, parcel, voiceOff]);
+  if ($("mapGround").looks !== looks || !$("mapGround").firstChild) {
+    $("mapGround").looks = looks;
+    setHtml($("mapGround"), ground({ view, region, parcel: region && cellsOf(parcel), voiceOff: region && cellsOf(voiceOff), px, py, frame }));
+  }
 
   if (!people.some(p => p.id === map.selected)) map.selected = null;
   const focused = document.activeElement?.closest?.("#mapPeople [data-person]")?.dataset.person;
-  setHtml($("mapPeople"), `<g clip-path="url(#mapClip)">${people.map(p => trail(p, px, py)).join("")}</g>${dots(people, px, py, frame)}`);
+  setHtml($("mapPeople"), `<g clip-path="url(#mapClip)">${people.map(p => trail(p, scene, px, py)).join("")}</g>${dots(people, px, py, frame)}`);
   if (focused && !$("mapPeople").contains(document.activeElement)) $("mapPeople").querySelector(`[data-person="${CSS.escape(focused)}"]`)?.focus();
 
-  const key = [`Trails: the last ${Math.round(map.keep / 60000)} minutes. Ringed: talking. The line from a dot is the way that person faces.`];
-  if (parcel) key.push("Shaded: this room's parcel.");
-  if (voiceOff) key.push("Striped: no voice.");
+  const key = [map.recorded ? "Hollow: has left."
+    : `Trails: the last ${Math.round(map.keep / 60000)} minutes. Ringed: talking. The line from a dot is the way that person faces.`];
+  if (region && parcel) key.push("Shaded: this room's parcel.");
+  if (region && voiceOff) key.push("Striped: no voice.");
   setHtml($("mapKey"), key.join(" "));
-  setHtml($("mapPerson"), describe(people.find(p => p.id === map.selected), region));
+  setHtml($("mapPerson"), describe(people.find(p => p.id === map.selected), region, people.length > 0));
 
   const names = list => escapeHtml(list.map(p => p.displayName).join(", "));
-  const unplaced = d.participants.filter(p => !p.position), outside = placed.filter(p => !inside(region, p.position));
+  const unplaced = map.recorded ? [] : d.participants.filter(p => !p.position), outside = scene.people.filter(p => !inside(region, p.position));
   setHtml($("mapOff"), [
-    d.participants.length === 0 ? "Nobody here." : "",
+    !map.recorded && d.participants.length === 0 ? "Nobody here." : "",
     unplaced.length ? `Without a position: ${names(unplaced)}.` : "",
     outside.length ? `Outside the region: ${names(outside)}.` : "",
   ].filter(Boolean).join(" "));
+}
+
+function recordedBox(region, extent) {
+  const of = JSON.stringify(region);
+  if (map.bounds?.extent !== extent || map.bounds.region !== of) map.bounds = { extent, region: of, box: boxOf(region, extent) };
+  return map.bounds.box;
 }
 
 function ground({ view, region, parcel, voiceOff, px, py, frame }) {
@@ -210,16 +251,16 @@ function edge({ width, height, cell, has }, region, px, py) {
 const emphasis = p => map.selected === null ? "" : p.id === map.selected ? " selected" : " other";
 
 /** The way someone came, the older the fainter, up to where they are now. */
-function trail(p, px, py) {
-  const points = [...p.trail, [map.at ?? 0, p.position.x, p.position.y, p.position.z]];
+function trail(p, { now, keep, jump }, px, py) {
+  const points = [...p.trail, [p.gone ? p.trail.at(-1)?.[0] ?? now : now, p.position.x, p.position.y, p.position.z]];
   const steps = Array(FADES).fill("");
   let last = -1;
   for (let i = 1; i < points.length; i++) {
     const [, x0, y0] = points[i - 1], [when, x, y] = points[i];
     const distance = Math.hypot(x - x0, y - y0);
     if (distance === 0) continue;
-    if (distance > JUMP) { last = -1; continue; }
-    const age = ((map.at ?? 0) - when) / map.keep;
+    if (distance > jump) { last = -1; continue; }
+    const age = (now - when) / keep;
     const step = Math.max(0, Math.min(FADES - 1, Math.floor((1 - age) * FADES)));
     steps[step] += `${step === last ? "" : `M${px(x0)} ${py(y0)}`}L${px(x)} ${py(y)}`;
     last = step;
@@ -235,7 +276,7 @@ function facingOf(p) {
 
 function dots(people, px, py, frame) {
   const taken = people.map(p => ({ left: px(p.position.x) - 6, right: px(p.position.x) + 6, top: py(p.position.y) - 6, bottom: py(p.position.y) + 6 }));
-  const first = p => p.id === map.selected ? 0 : map.talking.has(p.id) ? 1 : 2; // who gets a label when there is not room for all
+  const first = p => p.id === map.selected ? 0 : p.talking ? 1 : 2; // who gets a label when there is not room for all
   const labels = new Map();
   for (const p of [...people].sort((a, b) => first(a) - first(b))) {
     const name = p.displayName.length > 24 ? `${p.displayName.slice(0, 23)}…` : p.displayName;
@@ -248,9 +289,9 @@ function dots(people, px, py, frame) {
     labels.set(p.id, `<text x="${at[0].toFixed(1)}" y="${at[1].toFixed(1)}">${escapeHtml(name)}</text>`);
   }
   return people.map(p => {
-    const x = px(p.position.x), y = py(p.position.y), facing = facingOf(p), talking = map.talking.has(p.id);
-    return `<g class="person${talking ? " talking" : ""}${emphasis(p)}" data-person="${escapeHtml(p.id)}" role="button" tabindex="0"
-      aria-pressed="${p.id === map.selected}" aria-label="${escapeHtml(p.displayName)}${talking ? ", talking" : ""}">
+    const x = px(p.position.x), y = py(p.position.y), { facing, talking } = p;
+    return `<g class="person${talking ? " talking" : ""}${p.gone ? " gone" : ""}${emphasis(p)}" data-person="${escapeHtml(p.id)}" role="button" tabindex="0"
+      aria-pressed="${p.id === map.selected}" aria-label="${escapeHtml(p.displayName)}${talking ? ", talking" : ""}${p.gone ? ", left" : ""}">
       <circle class="hit" cx="${x}" cy="${y}" r="14"/>
       ${facing === null ? "" : `<path class="facing" d="M${x} ${y}l${(13 * Math.cos(facing)).toFixed(1)} ${(-13 * Math.sin(facing)).toFixed(1)}"/>`}
       ${talking ? `<circle class="ring" cx="${x}" cy="${y}" r="9"/>` : ""}
@@ -258,12 +299,12 @@ function dots(people, px, py, frame) {
   }).join("");
 }
 
-function describe(p, region) {
-  if (!p) return map.details.participants.some(x => x.position) ? `<span class="hint">Choose a dot to see who it is and to follow their trail.</span>` : "";
-  const at = p.position, facing = facingOf(p), degrees = facing === null ? null : (Math.round(facing * 180 / Math.PI) % 360 + 360) % 360;
+function describe(p, region, any) {
+  if (!p) return any ? `<span class="hint">Choose a dot to see who it is and to follow their trail.</span>` : "";
+  const at = p.position, { facing } = p, degrees = facing === null ? null : (Math.round(facing * 180 / Math.PI) % 360 + 360) % 360;
   return `<strong>${escapeHtml(p.displayName)}</strong>${p.externalId ? ` <span class="id">${escapeHtml(p.externalId)}</span>` : ""}
     at ${(at.x - (region?.x ?? 0)).toFixed(1)}, ${(at.y - (region?.y ?? 0)).toFixed(1)}, height ${at.z.toFixed(1)} m` +
-    `${degrees === null ? "" : `, facing ${degrees}° from east`}${p.muted ? ", muted" : map.talking.has(p.id) ? ", talking" : ""}`;
+    `${degrees === null ? "" : `, facing ${degrees}° from east`}${p.gone ? ", then left" : p.muted ? ", muted" : p.talking ? ", talking" : ""}`;
 }
 
 // ---------------------------------------------------------------------------------------------- wiring
@@ -274,10 +315,12 @@ function choose(event) {
   render();
 }
 
-$("map").onclick = choose;
+$("map").onpointerdown = choose; // not click: the dots may be drawn again before the button comes up
 $("map").onkeydown = event => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(event); }
   else if (event.key === "Escape") { map.selected = null; render(); }
 };
 $("mapZoom").onchange = render;
+$("mapLive").onclick = () => { if (map.recorded) { setRecorded(false); loadTrails(); } };
+$("mapRecorded").onclick = () => { if (!map.recorded) setRecorded(true); };
 new ResizeObserver(() => render()).observe($("mapPlot"));

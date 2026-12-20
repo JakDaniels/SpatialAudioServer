@@ -5,13 +5,16 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using SpatialAudioServer.Api;
+using SpatialAudioServer.Configuration;
 using SpatialAudioServer.Monitoring;
 using SpatialAudioServer.Rooms;
+using SpatialAudioServer.Storage;
 
 namespace SpatialAudioServer.Tests;
 
-/// <summary>Where people in spatial rooms have been in the last few minutes, for the admin's map.</summary>
+/// <summary>Where people in spatial rooms have been in the last few minutes, for the admin's map, and the recording of it.</summary>
 public sealed class RoomTrailsTests : IDisposable
 {
     private readonly TempDir _dir = new();
@@ -19,12 +22,15 @@ public sealed class RoomTrailsTests : IDisposable
     private readonly ServerFactory _server;
     private readonly RoomManager _rooms;
     private readonly RoomTrails _trails;
+    private readonly RoomPaths _paths;
+    private readonly StorageOptions _options = new();
 
     public RoomTrailsTests()
     {
         _server = new ServerFactory(_dir.File("sas.db"));
         _rooms = _server.Services.GetRequiredService<RoomManager>();
-        _trails = new RoomTrails(_rooms, _server.Services.GetRequiredService<Hosting.AdminWork>(), _clock, NullLogger<RoomTrails>.Instance);
+        _paths = MakePaths();
+        _trails = new RoomTrails(_rooms, _paths, _server.Services.GetRequiredService<Hosting.AdminWork>(), _clock, NullLogger<RoomTrails>.Instance);
     }
 
     public void Dispose()
@@ -33,6 +39,15 @@ public sealed class RoomTrailsTests : IDisposable
         _server.Dispose();
         _dir.Dispose();
     }
+
+    private PathStore Store => _server.Services.GetRequiredService<PathStore>();
+
+    private RoomPaths MakePaths() => new(Store, _server.Services.GetRequiredService<ActivityLog>(), _rooms,
+        Options.Create(_options), _clock, NullLogger<RoomPaths>.Instance);
+
+    private static long Ms(DateTimeOffset at) => at.ToUnixTimeMilliseconds();
+
+    private RoomPathsReply Recorded(Guid room, DateTimeOffset from, DateTimeOffset to) => _paths.Read(room, Ms(from), Ms(to));
 
     private async Task<Guid> MakeRoomAsync(bool spatial = true)
     {
@@ -117,6 +132,124 @@ public sealed class RoomTrailsTests : IDisposable
     }
 
     [Fact]
+    public async Task Paths_are_recorded_and_start_with_where_someone_already_was()
+    {
+        var room = await MakeRoomAsync();
+        var walker = await JoinAsync(room, 256000);
+        Move(room, walker, 256000);
+        Move(room, walker, 256010.5);
+        _paths.Save();
+        Move(room, walker, 256010.5, seconds: 600); // stands still
+        var start = _clock.Now;
+        Move(room, walker, 256012.2, seconds: 5);
+        Move(room, walker, 266012.2, seconds: 5); // a jump too far for one row, not yet written
+
+        var path = Assert.Single(Recorded(room, start, _clock.Now).People);
+        Assert.Equal((walker, "Walker", (DateTimeOffset?)null), (path.Id, path.DisplayName, path.LeftAt));
+        Assert.Equal([256010.5, 256012.2, 266012.2], path.Points.Select(p => p[1]));
+        Assert.Equal([-600, 5, 10], path.Points.Select(p => Math.Round((p[0] - Ms(start)) / 1000)));
+        Assert.All(path.Points, p => Assert.Equal([0, 20], p[2..]));
+        Assert.Equal([256010.5], Recorded(room, start, start.AddSeconds(1)).People.Single().Points.Select(p => p[1]));
+    }
+
+    [Fact]
+    public async Task Paths_outlive_the_person_and_the_periods_either_side_are_found()
+    {
+        var room = await MakeRoomAsync();
+        var began = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var walker = await JoinAsync(room, 1);
+        Move(room, walker, 3, seconds: 0);
+        _rooms.RemoveParticipant(room, walker, "test");
+        var ended = DateTimeOffset.UtcNow.AddSeconds(1);
+
+        Assert.NotNull(Assert.Single(Recorded(room, began, ended).People).LeftAt);
+        var after = Recorded(room, ended.AddHours(1), ended.AddHours(2));
+        Assert.Empty(after.People);
+        Assert.InRange(after.Earlier!.Value, began, ended);
+        Assert.Null(after.Later);
+        Assert.InRange(Recorded(room, began.AddHours(-2), began.AddHours(-1)).Later!.Value, began, ended);
+    }
+
+    [Fact]
+    public async Task Old_paths_go_with_the_events_and_a_deleted_rooms_with_the_room()
+    {
+        Guid room = await MakeRoomAsync(), deleted = await MakeRoomAsync();
+        Guid walker = await JoinAsync(room, 1), other = await JoinAsync(deleted, 1);
+        var now = _clock.Now;
+        var old = now - _options.KeepEventsFor - TimeSpan.FromMinutes(1);
+        Store.Add([(room, walker, [new(Ms(old), new(1, 2, 3))]), (room, walker, [new(Ms(now), new(4, 5, 6))]), (deleted, other, [new(Ms(now), new(7, 8, 9))])]);
+        _rooms.DeleteRoom(deleted);
+        while (_paths.Trim())
+        {
+        }
+
+        Assert.Equal([4], Store.Read(room, walker, 0, Ms(now)).Select(p => p.Position.X));
+        Assert.Equal([room], Store.Rooms());
+    }
+
+    [Fact]
+    public async Task The_oldest_go_when_there_are_too_many()
+    {
+        var room = await MakeRoomAsync();
+        var start = Ms(_clock.Now) - 1_000_000_000;
+        // Two megabytes: 2,000 rows of 100 points.
+        Store.Add([.. Enumerable.Range(0, 2000).Select(i => (room, Guid.NewGuid(),
+            (IReadOnlyList<PathPoint>)[.. Enumerable.Range(0, 100).Select(p => new PathPoint(start + (i * 130_000L) + (p * 1000), new(p, i % 10, 0)))]))]);
+        Assert.True(Store.Size() > 2_000_000);
+        _options.MaxPathsMegabytes = 1;
+        while (_paths.Trim())
+        {
+        }
+
+        Assert.InRange(Store.Size(), 500_000, 1 << 20);
+        Assert.Equal(0, Store.DeleteOldest(start + (100 * 130_000L), 10)); // the first are gone, the last are not
+        Assert.Equal(10, Store.DeleteOldest(long.MaxValue, 10));
+    }
+
+    [Fact]
+    public async Task Too_many_points_to_send_are_thinned_out()
+    {
+        var room = await MakeRoomAsync();
+        var walker = await JoinAsync(room, 1);
+        var start = Ms(_clock.Now);
+        Store.Add([(room, walker, [.. Enumerable.Range(0, RoomPaths.MaxPoints + 5000).Select(i => new PathPoint(start + (i * 1000L), new(i % 100, 0, 0)))])]);
+
+        var reply = _paths.Read(room, start, start + 100_000_000);
+        Assert.Equal(2, reply.SpacingSeconds);
+        var points = Assert.Single(reply.People).Points;
+        Assert.InRange(points.Count, 22_000, 23_000);
+        Assert.Equal(start + ((RoomPaths.MaxPoints + 4999) * 1000L), points[^1][0]);
+    }
+
+    [Fact]
+    public async Task What_is_not_yet_written_is_when_the_server_stops()
+    {
+        var room = await MakeRoomAsync();
+        var walker = await JoinAsync(room, 3);
+        _server.Services.GetRequiredService<RoomTrails>().Update();
+        _server.Dispose();
+
+        var store = new PathStore(new Database(_dir.File("sas.db")));
+        Assert.Equal([3], store.Read(room, walker, 0, long.MaxValue / 2).Select(p => p.Position.X));
+    }
+
+    [Fact]
+    public async Task Recording_can_be_turned_off()
+    {
+        _options.RecordPaths = false;
+        var room = await MakeRoomAsync();
+        var walker = await JoinAsync(room, 1);
+        Move(room, walker, 5);
+        _paths.Save();
+
+        Assert.Single(_trails.Read(room).Participants);
+        Assert.False(File.Exists(Store.Path));
+        var reply = Recorded(room, _clock.Now.AddHours(-1), _clock.Now);
+        Assert.False(reply.Recording);
+        Assert.Empty(reply.People);
+    }
+
+    [Fact]
     public async Task Only_an_admin_can_read_them()
     {
         var room = await MakeRoomAsync();
@@ -132,6 +265,14 @@ public sealed class RoomTrailsTests : IDisposable
         var trail = Assert.Single(trails!.Participants);
         Assert.Equal(walker, trail.Id);
         Assert.Equal([7, 0, 20], Assert.Single(trail.Points)[1..]);
+        long to = Ms(DateTimeOffset.UtcNow.AddSeconds(1)), from = to - 60_000;
+        Assert.NotEqual(HttpStatusCode.OK, (await program.GetAsync($"/api/admin/rooms/{room}/paths?from={from}&to={to}")).StatusCode);
+        var paths = await admin.GetFromJsonAsync<RoomPathsReply>($"/api/admin/rooms/{room}/paths?from={from}&to={to}", Json.Options);
+        Assert.Equal(walker, Assert.Single(paths!.People).Id);
+        foreach (var bad in new[] { $"from={to}&to={from}", $"from=0&to={to}", $"from=1&to={long.MaxValue}" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"/api/admin/rooms/{room}/paths?{bad}")).StatusCode);
+        }
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/admin/rooms/{Guid.NewGuid()}/trails")).StatusCode);
     }
 }

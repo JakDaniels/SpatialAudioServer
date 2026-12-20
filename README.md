@@ -157,6 +157,10 @@ running it on the internet rather than a home or office network ([docs/internet.
 >
 > **From 0.8.x to 0.9.x: the same.** 0.9.0 changes the database too, and 0.8.x cannot open it after that.
 
+**After 0.9.x, the server records how people move in spatial rooms**, for the map in the admin pages, unless you set
+`Storage:RecordPaths` to `false`. [docs/configuration.md](docs/configuration.md#4-what-the-server-records-about-people) lists
+everything the server keeps about people, and for how long.
+
 Stop the server, copy its data folder, then upgrade. Stopping it ends the calls that are going on. On Ubuntu or Debian:
 
 ```bash

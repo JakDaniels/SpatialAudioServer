@@ -299,13 +299,30 @@ public sealed class ActivityLog(Database database, TimeProvider time)
         return command.ExecuteNonQuery();
     }
 
-    public IReadOnlyList<SessionRecord> Sessions(Guid roomId)
+    public IReadOnlyList<SessionRecord> Sessions(Guid roomId) => Sessions("room_id = $room ORDER BY joined_at", ("$room", roomId.ToString()));
+
+    /// <summary>Those in the room at any time between two, the first to join first.</summary>
+    public IReadOnlyList<SessionRecord> SessionsBetween(Guid roomId, DateTimeOffset from, DateTimeOffset to, int limit) => Sessions(
+        "room_id = $room AND joined_at <= $to AND (left_at IS NULL OR left_at >= $from) ORDER BY joined_at LIMIT $limit",
+        ("$room", roomId.ToString()), ("$from", ToDb(from)), ("$to", ToDb(to)), ("$limit", limit));
+
+    /// <summary>When someone was last in the room before a period, and when someone next came after it.</summary>
+    public (DateTimeOffset? Earlier, DateTimeOffset? Later) SessionsAround(Guid roomId, DateTimeOffset from, DateTimeOffset to)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "SELECT participant_id, room_id, external_id, display_name, joined_at, left_at, leave_reason " +
-            "FROM sessions WHERE room_id = $room ORDER BY joined_at",
-            ("$room", roomId.ToString()));
+            "SELECT MAX(left_at) FILTER (WHERE left_at < $from), MIN(joined_at) FILTER (WHERE joined_at > $to) FROM sessions WHERE room_id = $room",
+            ("$room", roomId.ToString()), ("$from", ToDb(from)), ("$to", ToDb(to)));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (FromDbNullable(reader, 0), FromDbNullable(reader, 1));
+    }
+
+    private List<SessionRecord> Sessions(string where, params (string, object?)[] values)
+    {
+        using var connection = database.Open();
+        using var command = connection.Command(
+            $"SELECT participant_id, room_id, external_id, display_name, joined_at, left_at, leave_reason FROM sessions WHERE {where}", values);
         using var reader = command.ExecuteReader();
         var sessions = new List<SessionRecord>();
         while (reader.Read())

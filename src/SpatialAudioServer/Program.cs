@@ -91,6 +91,8 @@ try
     builder.Services.AddSingleton<ConnectionStore>();
     builder.Services.AddSingleton<Connections>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<Connections>());
+    builder.Services.AddSingleton<PathStore>();
+    builder.Services.AddSingleton<RoomPaths>();
     builder.Services.AddSingleton<RoomTrails>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<RoomTrails>());
 

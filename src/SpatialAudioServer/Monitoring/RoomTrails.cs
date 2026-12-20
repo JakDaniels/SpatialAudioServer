@@ -3,6 +3,7 @@
 
 using SpatialAudioServer.Hosting;
 using SpatialAudioServer.Rooms;
+using SpatialAudioServer.Storage;
 
 namespace SpatialAudioServer.Monitoring;
 
@@ -15,10 +16,10 @@ public sealed record ParticipantTrail(Guid Id, IReadOnlyList<double[]> Points);
 
 /// <summary>
 /// Where the people in spatial rooms have been in the last few minutes, for the admin's map (#55). Positions are looked at
-/// once a second, so the requests and messages that set them do no extra work. In memory only: a trail goes when its
-/// participant leaves.
+/// once a second, so the requests and messages that set them do no extra work. In memory: a trail goes when its participant
+/// leaves. <see cref="RoomPaths"/> records the same points for good.
 /// </summary>
-public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider time, ILogger<RoomTrails> log) : BackgroundService
+public sealed class RoomTrails(RoomManager rooms, RoomPaths paths, AdminWork work, TimeProvider time, ILogger<RoomTrails> log) : BackgroundService
 {
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(5);
 
@@ -27,12 +28,13 @@ public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider t
 
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
 
-    private readonly record struct Point(long At, Vec3 Position);
+    /// <summary>In ticks: how often the recorded paths are written, and looked through for what is not to be kept.</summary>
+    private const int SaveEvery = 60, TrimEvery = 3600;
 
     private sealed class Trail
     {
         public Guid RoomId { get; init; }
-        public Queue<Point> Points { get; } = new();
+        public Queue<PathPoint> Points { get; } = new();
 
         /// <summary>Kept apart from the queue, which is empty once someone has stood still for <see cref="Keep"/>.</summary>
         public Vec3? Last { get; set; }
@@ -44,17 +46,28 @@ public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider t
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var trimming = false;
         try
         {
-            while (true)
+            for (var tick = 1L; ; tick++)
             {
                 await Task.Delay(Tick, time, stoppingToken);
                 try
                 {
-                    await work.Monitoring.RunAsync(() => { Update(); return true; }, stoppingToken);
+                    trimming |= tick % TrimEvery == SaveEvery; // first a minute after starting
+                    trimming = await work.Monitoring.RunAsync(() =>
+                    {
+                        Update();
+                        if (tick % SaveEvery == 0)
+                        {
+                            paths.Save();
+                        }
+                        return trimming && paths.Trim(); // a little each second, so that nothing waits long
+                    }, stoppingToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    trimming = false;
                     log.LogError(ex, "Recording where people are failed");
                 }
             }
@@ -63,6 +76,13 @@ public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider t
         {
             // Stopping.
         }
+    }
+
+    /// <summary>Nobody moves by now (the listeners stop first): what is left to write.</summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        paths.Save();
     }
 
     /// <summary>Adds a point for everyone who has moved, and drops what is too old.</summary>
@@ -84,7 +104,9 @@ public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider t
                 }
                 if (trail.Last is not { } last || Distance(last, position) >= SmallestMove)
                 {
-                    trail.Points.Enqueue(new Point(_at, position));
+                    var point = new PathPoint(_at, position);
+                    trail.Points.Enqueue(point);
+                    paths.Add(roomId, id, point);
                     trail.Last = position;
                 }
                 while (trail.Points.TryPeek(out var first) && first.At < oldest)
@@ -106,12 +128,12 @@ public sealed class RoomTrails(RoomManager rooms, AdminWork work, TimeProvider t
         {
             return new RoomTrailsReply(_at, (int)Keep.TotalSeconds,
                 [.. _trails.Where(t => t.Value.RoomId == roomId).Select(t => new ParticipantTrail(t.Key,
-                    [.. t.Value.Points.Where(p => after is null || p.At > after).Select(p => new[]
-                    {
-                        p.At, Math.Round(p.Position.X, 1), Math.Round(p.Position.Y, 1), Math.Round(p.Position.Z, 1),
-                    })]))]);
+                    [.. t.Value.Points.Where(p => after is null || p.At > after).Select(ToJson)]))]);
         }
     }
+
+    internal static double[] ToJson(PathPoint p) =>
+        [p.At, Math.Round(p.Position.X, 1), Math.Round(p.Position.Y, 1), Math.Round(p.Position.Z, 1)];
 
     private static double Distance(Vec3 a, Vec3 b) =>
         Math.Sqrt(((a.X - b.X) * (a.X - b.X)) + ((a.Y - b.Y) * (a.Y - b.Y)) + ((a.Z - b.Z) * (a.Z - b.Z)));

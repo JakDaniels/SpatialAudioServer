@@ -86,6 +86,17 @@ public static class AdminApi
             return RunAsync(work.Monitoring, json, http, () => trails.Read(roomId, after));
         });
 
+        // How the people in a spatial room moved between two times (Unix milliseconds, at most a week apart), for the map's
+        // playback. May be thinned out (spacingSeconds).
+        admin.MapGet("/rooms/{roomId:guid}/paths", async (Guid roomId, RoomManager rooms, RoomPaths paths, AdminWork work,
+            IOptions<JsonOptions> json, HttpContext http, long from, long to) =>
+        {
+            rooms.GetRoom(roomId);
+            return from >= 0 && from < to && to <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds() && to - from <= RoomPaths.LongestPeriod.TotalMilliseconds
+                ? await RunAsync(work.Searches, json, http, () => paths.Read(roomId, from, to, http.RequestAborted))
+                : Results.Problem($"from must be before to, by at most {RoomPaths.LongestPeriod.TotalDays} days.", statusCode: StatusCodes.Status400BadRequest);
+        });
+
         // Engine counters plus each participant's input level and connection statistics (poll it: ~1/s is fine).
         admin.MapGet("/rooms/{roomId:guid}/live", async (Guid roomId, RoomManager rooms, IRoomMedia media) =>
         {

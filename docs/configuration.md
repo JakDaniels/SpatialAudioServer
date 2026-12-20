@@ -39,7 +39,9 @@ The JSON files may contain `//` comments. Restart the server after changing them
 | `Server:TrustedProxies` | `[]` | reverse proxies whose `X-Forwarded-For`/`-Proto` are believed ([internet.md](internet.md)) |
 | `Admin:AllowedNetworks`, `Auth:AllowedNetworks` | `[]` (anywhere) | where the admin UI / the control API may be used from; others get 404 |
 | `Storage:DatabasePath` | `data/spatialaudio.db` | rooms, keys, history |
-| `Storage:KeepEventsFor` | `365.00:00:00` (a year) | older events are deleted from the event log; `0` keeps them for ever |
+| `Storage:KeepEventsFor` | `365.00:00:00` (a year) | older events are deleted from the event log, and recorded paths with them; `0` keeps them for ever |
+| `Storage:RecordPaths` | true | record how people move in spatial rooms, for the map in the admin pages; false records nothing (what is already recorded stays until it is old) |
+| `Storage:MaxPathsMegabytes` | 1024 | the most those recordings may take; the oldest are deleted first. `0` = no limit |
 | `Auth:ApiKeys` | `[]` | fixed control-API keys (never stored) |
 | `Auth:JoinTokenLifetime` | 5 min | a participant who has not connected by then is removed (`join-expired`) |
 | `Admin:SessionLifetime` | 8 h | sliding; changing the admin password ends every session |
@@ -79,3 +81,20 @@ The JSON files may contain `//` comments. Restart the server after changing them
 - Rate limits use the client's address. Behind a reverse proxy, list it in `Server:TrustedProxies`, or every client
   shares the proxy's address.
 - **On the internet** (TLS, NAT, TURN, hardening): see [internet.md](internet.md).
+
+## 4. What the server records about people
+
+So that you can tell the people who use your server. Only someone signed in to the admin pages can see any of it there.
+
+| What | Where | For how long |
+|---|---|---|
+| Each visit to a room: the name shown, the external id (for someone in OpenSim, their avatar's UUID), when they came and left, and whether with a web browser | the database | until you delete the database |
+| The event log: people joining, leaving, connecting, changing their name, being muted; also admin sign-ins, with their network address | the database | `Storage:KeepEventsFor`: a year |
+| How people move in spatial rooms: a point for each half metre, at most one a second | a file of its own beside the database, `spatialaudio-paths.db` | the same, or until their room is deleted, or until there is more than `Storage:MaxPathsMegabytes` |
+| Programs that use the API with a key, and requests with a wrong key: their network address | the database | a year |
+
+Voices are never recorded. The server's own log (the system journal, for example) also has names, ids and room changes; how long that is
+kept is up to your system.
+
+To stop recording movement, set `Storage:RecordPaths` to `false` and restart the server. To delete what is recorded, stop
+the server and delete `spatialaudio-paths.db` (and the `-wal` and `-shm` files beside it, if any): nothing else needs it.

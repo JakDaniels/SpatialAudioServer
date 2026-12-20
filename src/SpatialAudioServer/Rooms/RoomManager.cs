@@ -432,6 +432,14 @@ public sealed class RoomManager(
         }
     }
 
+    public IReadOnlySet<Guid> RoomIds()
+    {
+        lock (_lock)
+        {
+            return _rooms.Keys.ToHashSet();
+        }
+    }
+
     /// <summary>Where everyone with a position is, in every spatial room.</summary>
     public IReadOnlyList<(Guid RoomId, Guid ParticipantId, Vec3 Position)> Positions()
     {
