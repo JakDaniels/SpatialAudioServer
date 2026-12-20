@@ -158,6 +158,24 @@ As implemented in Phase 1:
   created with `SpatialAudioServer apikey create <label>` (`list`, `revoke <id|prefix>`), stored as SHA-256 hashes
   with a display prefix (`sas_xxxxxxxx`). Join tokens: 5 min lifetime (`Auth:JoinTokenLifetime`), one-time.
 
+**Map** (#55, `Monitoring/RoomTrails.cs`; the room page's Map tab, `map.js`): where the people in a spatial room are, and
+their trails of the last 5 minutes. Positions are read from the room manager once a second on the monitoring thread, so
+the requests and viewer messages that set them do no extra work; a point is kept after a move of half a metre, in memory
+only. The browser asks `GET /api/admin/rooms/{id}/trails?after=` for new points alone. The region's corner and size, the
+parcel's shape and the ground without voice come from the room's metadata, written by the OpenSim module; other rooms are
+scaled to the people in them. Names are shown: admins already see them in the event log and the room's history.
+
+Recording (`Monitoring/RoomPaths.cs`, `Storage/PathStore.cs`, `replay.js`): the same points, written once a minute to their
+own file (`<database>-paths.db`), which keeps the main one small and can be deleted. 8 bytes a point, tied to the session,
+which has the name. On by default (`Storage:RecordPaths`); kept as long as the event log (`Storage:KeepEventsFor`), up to
+`Storage:MaxPathsMegabytes`, and not after the room is deleted. A crash loses a minute at most. `GET …/paths?from=&to=` gives up to a week, thinned out
+beyond 40,000 points. Facing and talking are not recorded.
+
+Heat map (`heat.js`): the time spent in each square (4 m for a 256 m region, as the parcel grid; smaller when zoomed in),
+worked out in the browser from the same reply, for the same period and choice of people. Someone counts where their last
+point was until the next one; a walk is spread along its way. Five steps of one hue, each about four times as long as the
+one before. Sessions left open by a crash are closed as of the last recorded load, or an outage would count as time spent.
+
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
 User-Agent, and never counted as lost. An older module's row (recognised by its `region:`/`parcel:` rooms) is taken over

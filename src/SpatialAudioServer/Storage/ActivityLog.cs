@@ -289,23 +289,50 @@ public sealed class ActivityLog(Database database, TimeProvider time)
         command.ExecuteNonQuery();
     }
 
-    /// <summary>Closes sessions left open by a previous run (crash or restart). Returns how many.</summary>
+    /// <summary>
+    /// Closes sessions left open by a previous run that did not stop properly, as of when it was last known to be running
+    /// (the load it recorded), not now: the server may have been down for days. Returns how many.
+    /// </summary>
     public int CloseOpenSessions(string reason)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "UPDATE sessions SET left_at = $now, leave_reason = $reason WHERE left_at IS NULL",
-            ("$now", ToDb(time.GetUtcNow())), ("$reason", reason));
+            "UPDATE sessions SET left_at = MAX(joined_at, $last), leave_reason = $reason WHERE left_at IS NULL",
+            ("$last", ToDb(LastRunning(connection))), ("$reason", reason));
         return command.ExecuteNonQuery();
     }
 
-    public IReadOnlyList<SessionRecord> Sessions(Guid roomId)
+    private DateTimeOffset LastRunning(Microsoft.Data.Sqlite.SqliteConnection connection)
+    {
+        var now = time.GetUtcNow();
+        using var command = connection.Command("SELECT MAX(at + step) FROM load_history WHERE step = (SELECT MIN(step) FROM load_history)");
+        return command.ExecuteScalar() is long seconds && DateTimeOffset.FromUnixTimeSeconds(seconds) is var last && last < now ? last : now;
+    }
+
+    public IReadOnlyList<SessionRecord> Sessions(Guid roomId) => Sessions("room_id = $room ORDER BY joined_at", ("$room", roomId.ToString()));
+
+    /// <summary>Those in the room at any time between two, the first to join first.</summary>
+    public IReadOnlyList<SessionRecord> SessionsBetween(Guid roomId, DateTimeOffset from, DateTimeOffset to, int limit) => Sessions(
+        "room_id = $room AND joined_at <= $to AND (left_at IS NULL OR left_at >= $from) ORDER BY joined_at LIMIT $limit",
+        ("$room", roomId.ToString()), ("$from", ToDb(from)), ("$to", ToDb(to)), ("$limit", limit));
+
+    /// <summary>When someone was last in the room before a period, and when someone next came after it.</summary>
+    public (DateTimeOffset? Earlier, DateTimeOffset? Later) SessionsAround(Guid roomId, DateTimeOffset from, DateTimeOffset to)
     {
         using var connection = database.Open();
         using var command = connection.Command(
-            "SELECT participant_id, room_id, external_id, display_name, joined_at, left_at, leave_reason " +
-            "FROM sessions WHERE room_id = $room ORDER BY joined_at",
-            ("$room", roomId.ToString()));
+            "SELECT MAX(left_at) FILTER (WHERE left_at < $from), MIN(joined_at) FILTER (WHERE joined_at > $to) FROM sessions WHERE room_id = $room",
+            ("$room", roomId.ToString()), ("$from", ToDb(from)), ("$to", ToDb(to)));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return (FromDbNullable(reader, 0), FromDbNullable(reader, 1));
+    }
+
+    private List<SessionRecord> Sessions(string where, params (string, object?)[] values)
+    {
+        using var connection = database.Open();
+        using var command = connection.Command(
+            $"SELECT participant_id, room_id, external_id, display_name, joined_at, left_at, leave_reason FROM sessions WHERE {where}", values);
         using var reader = command.ExecuteReader();
         var sessions = new List<SessionRecord>();
         while (reader.Read())

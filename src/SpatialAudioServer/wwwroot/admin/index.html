@@ -130,6 +130,7 @@
         </dl>
         <div class="tabs" id="roomTabs" role="tablist" aria-label="Room">
           <a role="tab" id="tab-participants" aria-controls="panel-participants">Participants</a>
+          <a role="tab" id="tab-map" aria-controls="panel-map">Map</a>
           <a role="tab" id="tab-acoustics" aria-controls="panel-acoustics">Acoustics</a>
           <a role="tab" id="tab-history" aria-controls="panel-history">History</a>
         </div>
@@ -144,6 +145,57 @@
               </tr></thead>
               <tbody></tbody>
             </table>
+          </div>
+        </div>
+        <div role="tabpanel" id="panel-map" aria-labelledby="tab-map" hidden>
+          <p class="hint" id="mapNone" hidden>This room has no map: it is not spatial, so nobody in it has a place.</p>
+          <div id="mapBody">
+            <div class="map-head">
+              <span class="map-modes" role="group" aria-label="When">
+                <button class="small" type="button" id="mapLive" aria-pressed="true">Live</button>
+                <button class="small" type="button" id="mapRecorded" aria-pressed="false">Recorded</button>
+              </span>
+              <label class="check" id="mapZoomLabel"><input type="checkbox" id="mapZoom"> Zoom to the people</label>
+              <span class="hint" id="mapKey"></span>
+            </div>
+            <div id="replay" hidden>
+              <div class="map-head">
+                <label>Show <select id="replayShow">
+                  <option value="paths" selected>movement</option><option value="heat">time spent (heat map)</option>
+                </select></label>
+                <label>From <input type="datetime-local" id="replayFrom"></label>
+                <label>for <select id="replaySpan">
+                  <option value="15">15 minutes</option><option value="60" selected>an hour</option><option value="360">6 hours</option>
+                  <option value="1440">a day</option><option value="10080">a week</option>
+                </select></label>
+                <button class="small" type="button" id="replayEarlier">Earlier</button>
+                <button class="small" type="button" id="replayLater">Later</button>
+                <span class="hint" id="replayNote" role="status"></span>
+              </div>
+              <div class="map-head" id="replayControls">
+                <button class="small" type="button" id="replayPlay">Play</button>
+                <input type="range" id="replayTime" step="1000" aria-label="Time">
+                <span id="replayNow"></span>
+                <label>Speed <select id="replaySpeed">
+                  <option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="300">300×</option>
+                </select></label>
+                <label>Trails <select id="replayTrail">
+                  <option value="1">1 minute</option><option value="5">5 minutes</option><option value="0" selected>the whole period</option>
+                </select></label>
+              </div>
+            </div>
+            <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people in this room"><g id="mapGround"></g><g id="mapPeople"></g></svg></div>
+            <p id="mapPerson"></p>
+            <p class="hint" id="mapOff"></p>
+            <details id="heatBusiest" hidden>
+              <summary>The busiest places</summary>
+              <table><thead><tr><th>Around</th><th>Time</th><th>People</th></tr></thead><tbody></tbody></table>
+            </details>
+            <details id="replayWho" hidden>
+              <summary>Whose paths to show</summary>
+              <p><button class="small" type="button" id="replayAll">Everyone</button> <button class="small" type="button" id="replayNone">Nobody</button></p>
+              <div id="replayPeople"></div>
+            </details>
           </div>
         </div>
         <div role="tabpanel" id="panel-acoustics" aria-labelledby="tab-acoustics" hidden>
