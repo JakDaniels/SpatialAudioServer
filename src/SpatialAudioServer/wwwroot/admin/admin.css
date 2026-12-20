@@ -68,6 +68,12 @@ td.num { font-variant-numeric: tabular-nums; }
 tbody tr.clickable { cursor: pointer; }
 tbody tr.clickable:hover { background: var(--code); }
 td.external, td.created { white-space: normal; }
+/* Narrow enough for the page: everything may wrap, a UUID at its hyphens. */
+#participants td, #participants th { white-space: normal; padding-inline: .3rem; }
+#participants td.who { overflow-wrap: anywhere; min-width: 9rem; }
+#participants .level { width: 4rem; }
+#participants .level-db, #participants .badge { white-space: nowrap; }
+#participants button { margin: .1rem 0; }
 td.external span { white-space: nowrap; }
 .id { color: var(--muted); font-size: .78rem; font-family: ui-monospace, monospace; }
 .tag { font-size: .75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 .45rem; color: var(--muted); margin-left: .3rem; }

@@ -14,7 +14,7 @@ import { busiest, cellFor, describeSquare, drawHeat, heatKey, heatOf, squareAt }
 const JUMP = 50;          // metres between two points a trail does not join up: a teleport
 const FADES = 5;          // steps a trail fades in
 const SMALLEST_VIEW = 20; // metres
-const MARGIN = { left: 38, right: 10, top: 10, bottom: 22 };
+const MARGIN = { left: 38, right: 16, top: 10, bottom: 22 };
 const maxSize = () => Math.min(720, Math.max(320, innerHeight * .75)); // px: all of it in view at once
 
 const map = {
@@ -80,7 +80,7 @@ async function loadTrails() {
 // ---------------------------------------------------------------------------------------------- what is on the map
 
 /** The region from the room's metadata, or null. Metadata is whatever the API's user wrote. */
-function regionOf(details) {
+export function regionOf(details) {
   const r = details.metadata?.region;
   const region = { x: Number(r?.x), y: Number(r?.y), sizeX: Number(r?.sizeX), sizeY: Number(r?.sizeY) };
   return r && Object.values(region).every(Number.isFinite) && region.sizeX > 0 && region.sizeY > 0 ? region : null;
@@ -221,8 +221,10 @@ function recordedBox(region, extent) {
 
 function ground({ view, region, parcel, voiceOff, px, py, frame }) {
   const origin = region ?? { x: 0, y: 0 };
-  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(s => Math.max(view.width, view.height) / s <= 8) ??
-    Math.max(view.width, view.height) / 5;
+  // Regions are multiples of 256 m, so theirs goes in powers of two: 64 m for a 256 m region, 128 m for one of 512 m.
+  const size = Math.max(view.width, view.height);
+  const step = region ? 2 ** Math.max(0, Math.ceil(Math.log2(size / 6)))
+    : [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(s => size / s <= 8) ?? size / 5;
   let grid = "", labels = "";
   // Numbered from the region's corner, as viewers show positions.
   for (let x = Math.ceil((view.x - origin.x) / step) * step; x <= view.x - origin.x + view.width; x += step) {

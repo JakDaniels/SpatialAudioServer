@@ -215,13 +215,16 @@ function participantRow(p, s, now) {
   const lossIn = c?.packetsLost != null && c?.packetsReceived ? (100 * c.packetsLost / (c.packetsReceived + Math.max(0, c.packetsLost))) : null;
   const lossOut = c?.remoteFractionLost != null ? 100 * c.remoteFractionLost : null;
   const stateClass = { connected: "connected", connecting: "connecting", failed: "failed", disconnected: "failed" }[p.state] ?? "";
-  const pos = p.position ? `${p.position.x.toFixed(1)}, ${p.position.y.toFixed(1)}, ${p.position.z.toFixed(1)}` : "–";
+  // In a region's room from the region's corner, as viewers and the map show it; the room's own coordinates in the tooltip.
+  const corner = map.regionOf(room.details) ?? { x: 0, y: 0 }, at = p.position;
+  const pos = at ? `${(at.x - corner.x).toFixed(1)}, ${(at.y - corner.y).toFixed(1)}, ${at.z.toFixed(1)}` : "–";
+  const where = at ? `In the room's coordinates: ${at.x.toFixed(1)}, ${at.y.toFixed(1)}, ${at.z.toFixed(1)}` : "";
   // Facing: turn about z from east (SL axes), from the listener orientation if it has one.
   const q = p.listenerOrientation ?? p.orientation;
   const facing = q ? `${Math.round(2 * Math.atan2(q.z, q.w) * 180 / Math.PI)}°` : null;
   return `
     <tr>
-      <td>${escapeHtml(p.displayName)}${p.clientNamed ? `<span class="tag" title="Chose its own name (invited guest)">guest</span>` : ""}<div class="id" title="${p.id}">${short(p.id)}${p.externalId ? ` · ${escapeHtml(p.externalId)}` : ""}</div></td>
+      <td class="who">${escapeHtml(p.displayName)}${p.clientNamed ? `<span class="tag" title="Chose its own name (invited guest)">guest</span>` : ""}<div class="id" title="${p.id}">${short(p.id)}${p.externalId ? ` · ${escapeHtml(p.externalId)}` : ""}</div></td>
       <td><span class="badge ${stateClass}">${escapeHtml(p.state)}</span></td>
       <td>${p.muted ? `<span class="warn">muted</span>`
         : `<span class="level"><i style="width:${levelWidth(level).toFixed(0)}%"></i></span><span class="level-db">${level == null ? "–" : `${level.toFixed(0)} dB`}</span>`}</td>
@@ -230,7 +233,7 @@ function participantRow(p, s, now) {
       <td class="num">${c?.jitterSeconds == null ? "–" : `${(c.jitterSeconds * 1000).toFixed(0)} ms`}</td>
       <td class="num">${c?.roundTripSeconds == null ? "–" : `${(c.roundTripSeconds * 1000).toFixed(0)} ms`}</td>
       <td>${escapeHtml(c?.icePath ?? "–")}</td>
-      <td class="num">${pos}${facing ? `<div class="id" title="Facing: degrees anticlockwise from east">facing ${facing}</div>` : ""}</td>
+      <td class="num" title="${where}">${pos}${facing ? `<div class="id" title="Facing: degrees anticlockwise from east">facing ${facing}</div>` : ""}</td>
       <td><input class="gain" type="number" min="0" max="4" step="0.1" value="${p.gain}" data-gain="${p.id}" title="Gain (1 = unity)"></td>
       <td>
         <button class="small" type="button" data-mute="${p.id}" aria-pressed="${p.muted}">${p.muted ? "Unmute" : "Mute"}</button>

@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+- Server: the room map's grid goes in steps that fit a region (64 m for a 256 m region, 128 m for 512 m), and the list of participants fits the page instead of needing a scroll bar, with positions counted from the region's corner, as viewers show them.
+
 ## 0.9.1 (2026-12-20)
 
 - Server: a Map tab on a spatial room's admin page shows where everyone is, which way they face, who is talking, and where they have been in the last five minutes, over the region's grid and the parcel's shape. Its Recorded view plays back how people moved in the past, or shows as a heat map where they spent their time.
