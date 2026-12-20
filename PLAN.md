@@ -196,7 +196,10 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
   Files are offered by name from the media folder. Not there until the server has them: web addresses, direction, range.
 - **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
   bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
-- **Not known yet:** the cost in a full room, how music sounds through the Opus settings for voice, and whether Fedora's
+- **Music through the voice settings** (Opus, 64 kbit/s stereo, complexity 5): fine by ear, in the web client and in-world
+  (2026-12-20), also while walking about and while sources were moved.
+- **Not known yet:** the cost in a full room; whether the mixer's silence gate (−50 dBFS for 0.8 s) cuts quiet passages or
+  fade-outs (not heard yet: the music tried had none); and whether Fedora's
   plugins-bad-free has `inter` (without it the server runs and plays no sources).
 
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
