@@ -4,6 +4,8 @@ What changed in each release: the same text as its release notes.
 
 ## Unreleased
 
+## 0.9.2 (2026-12-20)
+
 - Server: the room map's grid goes in steps that fit a region (64 m for a 256 m region, 128 m for 512 m), and the list of participants fits the page instead of needing a scroll bar, with positions counted from the region's corner, as viewers show them.
 
 ## 0.9.1 (2026-12-20)
