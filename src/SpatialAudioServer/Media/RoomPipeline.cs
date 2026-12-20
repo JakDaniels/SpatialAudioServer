@@ -187,7 +187,8 @@ internal sealed class RoomPipeline : IDisposable
         {
             return;
         }
-        foreach (var id in _sources.Keys.Except(sources.Select(s => s.Id)).ToList())
+        foreach (var id in _sources.Where(p =>
+            sources.FirstOrDefault(s => s.Id == p.Key) is not { } s || p.Value.Stereo != (s.RightPosition is not null)).Select(p => p.Key).ToList())
         {
             _sources.TryRemove(id, out var player);
             player!.Dispose();

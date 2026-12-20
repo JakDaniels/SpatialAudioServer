@@ -12,7 +12,7 @@ namespace SpatialAudioServer.Media;
 /// silent and never holds the voices up. What it decodes goes through a named channel (GStreamer's inter plugin) to the
 /// room's mixer input, which makes silence whenever there is nothing to take.
 /// <code>
-/// own pipeline:  filesrc → decodebin → mono 48 kHz → queue → interaudiosink ~ channel
+/// own pipeline:  filesrc → decodebin → mono or stereo, 48 kHz → queue → interaudiosink ~ channel
 /// room:          channel ~ interaudiosrc → acousticmultimixer.sink_N        (<see cref="Engines.ISourceInputs"/>)
 /// </code>
 /// A loop is played as GStreamer segments: at the end of one, the next is asked for while the queue still plays, so
@@ -54,6 +54,8 @@ internal sealed class SourcePlayer : IDisposable
     private volatile bool _stop;
     private volatile Status _status = new(AudioSourceStatus.Starting);
 
+    private readonly string _caps;
+
     private Pipeline? _pipeline;
     private Bus? _bus;
     private TimeSpan _duration;
@@ -62,6 +64,8 @@ internal sealed class SourcePlayer : IDisposable
     public SourcePlayer(AudioSourceSnapshot source, string channel, string folder, Action<string, TimeSpan> durationKnown, ILogger log)
     {
         _wanted = source;
+        Stereo = source.RightPosition is not null;
+        _caps = Stereo ? Engines.AcousticEngine.StereoCaps : Engines.AcousticEngine.MonoCaps;
         _channel = channel;
         _folder = folder;
         _durationKnown = durationKnown;
@@ -71,6 +75,9 @@ internal sealed class SourcePlayer : IDisposable
     }
 
     private sealed record Status(AudioSourceStatus Value);
+
+    /// <summary>Hands over left and right (a mono file: the same in both); fixed, as the mixer inputs are made to match.</summary>
+    public bool Stereo { get; }
 
     public AudioSourceStatus State => _status.Value;
 
@@ -169,7 +176,7 @@ internal sealed class SourcePlayer : IDisposable
             return false;
         }
         _pipeline = (Pipeline)(Global.ParseLaunch(
-            $"filesrc name=file ! decodebin ! audioconvert ! audioresample ! {Engines.AcousticEngine.MonoCaps} ! " +
+            $"filesrc name=file ! decodebin ! audioconvert ! audioresample ! {_caps} ! " +
             $"queue max-size-buffers=0 max-size-bytes=0 max-size-time={(long)Ahead.TotalMilliseconds * 1_000_000} ! " +
             $"interaudiosink channel={_channel} ts-offset=-{(long)Lead.TotalMilliseconds * 1_000_000}") ?? throw new InvalidOperationException("no pipeline"));
         using (var file = _pipeline.GetByName("file"))

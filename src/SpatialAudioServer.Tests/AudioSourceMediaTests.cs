@@ -106,6 +106,73 @@ public sealed class AudioSourceMediaTests : MediaTestBase
     }
 
     [SkippableFact]
+    public async System.Threading.Tasks.Task A_stereo_files_sides_are_heard_each_from_their_own_place()
+    {
+        var room = await CreateRoomAsync(spatial: true);
+        // A second of 600 Hz on the left and 1400 Hz on the right, 16 bits.
+        using (var wav = new BinaryWriter(File.Create(_media.File("stereo.wav"))))
+        {
+            const int bytes = 48000 * 4;
+            wav.Write("RIFF"u8);
+            wav.Write(36 + bytes);
+            wav.Write("WAVEfmt "u8);
+            wav.Write(16);
+            wav.Write((short)1);
+            wav.Write((short)2);
+            wav.Write(48000);
+            wav.Write(bytes);
+            wav.Write((short)4);
+            wav.Write((short)16);
+            wav.Write("data"u8);
+            wav.Write(bytes);
+            for (var i = 0; i < 48000; i++)
+            {
+                wav.Write((short)(16000 * Math.Sin(2 * Math.PI * 600 * i / 48000)));
+                wav.Write((short)(16000 * Math.Sin(2 * Math.PI * 1400 * i / 48000)));
+            }
+        }
+        var listener = await JoinAsync(room.Id, 0, talking: false, position: new Vec3(0, 0, 0), orientation: new Quat(0, 0, 0, 1));
+        var north = new Vec3(0, 5, 0);
+        var south = new Vec3(0, -5, 0);
+        async System.Threading.Tasks.Task HeardFrom(double tone, bool left)
+        {
+            await SettleAndMeasureAsync([listener], _ => [600, 1400]);
+            var level = listener.Meter.Levels()[tone];
+            Assert.True(left ? level.Left > level.Right * 1.3 : level.Right > level.Left * 1.3, $"{tone} Hz: {level.Left:F3} {level.Right:F3}");
+        }
+
+        var source = await AddAsync(room.Id, new { name = "s", url = "file:stereo.wav", loop = true, position = north, rightPosition = south });
+        await HeardFrom(600, left: true);
+        await HeardFrom(1400, left: false);
+
+        // The right side alone moves over.
+        await Api.PostAsJsonAsync($"/api/rooms/{room.Id}/sources/positions", new { sources = new[] { new { id = source.Id, rightPosition = north } } });
+        await System.Threading.Tasks.Task.Delay(500);
+        await HeardFrom(1400, left: true);
+        await HeardFrom(600, left: true);
+
+        // Mono: both from the one place; and stereo again while it plays.
+        Assert.Null((await ChangeAsync(source, new { stereo = false, position = south })).RightPosition);
+        await System.Threading.Tasks.Task.Delay(500);
+        await HeardFrom(600, left: false);
+        await HeardFrom(1400, left: false);
+        await ChangeAsync(source, new { rightPosition = north });
+        await System.Threading.Tasks.Task.Delay(500);
+        await HeardFrom(600, left: false);
+        await HeardFrom(1400, left: true);
+
+        // A room's whole allowance may be stereo.
+        MakeFile("tone.wav");
+        for (var i = 0; i < 3; i++)
+        {
+            var more = await AddAsync(room.Id, new { name = $"more{i}", url = "file:tone.wav", loop = true, position = north, rightPosition = south });
+            await UntilAsync(more, AudioSourceStatus.Playing);
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await Api.DeleteAsync($"/api/rooms/{room.Id}/sources/{source.Id}")).StatusCode);
+        AssertHears(await SettleAndMeasureAsync([listener], _ => [Tone]), _ => [Tone]); // 600 Hz gone, a mono file from both places
+    }
+
+    [SkippableFact]
     public async System.Threading.Tasks.Task It_says_what_became_of_a_file_and_carries_on_after_the_room_was_empty()
     {
         var room = await CreateRoomAsync(spatial: true);

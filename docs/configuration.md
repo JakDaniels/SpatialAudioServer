@@ -126,13 +126,16 @@ the room, such as rain, a fountain or music. For now they are controlled through
 | Request, after `/api/rooms/{id}` | |
 |---|---|
 | `GET /sources`, `GET /sources/{sourceId}` | what there is, and the `status` of each |
-| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true) and `owner` (any text of yours) are not |
-| `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning |
-| `POST /sources/positions` | move several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}` |
+| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true) `owner` (any text of yours) and `rightPosition` (stereo, below) are not |
+| `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning, `"stereo":false` takes `rightPosition` away |
+| `POST /sources/positions` | move several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}`, with `position`, `rightPosition` or both for each |
 | `DELETE /sources/{sourceId}` | remove |
 
-- **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. Stereo files are mixed down to mono. For a loop, use any but MP3:
+- **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. For a loop, use any but MP3:
   MP3 files have a few hundredths of a second of silence at their ends.
+- **Stereo:** with a `rightPosition`, the left side is heard from `position` and the right from `rightPosition`, like two
+  loudspeakers; moving one leaves the other where it is. Without one, a stereo file is mixed down to mono. Changing
+  between the two breaks the sound off for a moment.
 - **Sources stay with the room** until they are removed, also when the server restarts. While nobody is in the room
   nothing is played, but the file goes on in time: it carries on from where it would have got to.
 - **`status`** is `waiting` (nobody is in the room), `starting`, `playing`, `paused`, `ended`, `fileNotFound`, `failed`

@@ -21,7 +21,8 @@ namespace SpatialAudioServer.Media.Engines;
 /// room:      silence → acousticmultimixer.sink_0 (muted: keeps the live mixer running when nobody talks)
 /// source:    webrtcbin → OpusDecoder → acousticmultimixer.sink_N
 /// listener:  acousticmultimixer.mix_N → queue → OpusEncoder → webrtcbin
-/// files:     interaudiosrc → acousticmultimixer.sink_N (numbers after the participants'; mix_N not used)
+/// files:     interaudiosrc → acousticmultimixer.sink_N (numbers after the participants'; mix_N not used);
+///            stereo: interaudiosrc → tee → audiomixmatrix (one side each) → a sink_N each
 /// </code>
 /// Available only when the plugin is installed (<see cref="MixEngines"/>).
 /// </summary>
@@ -33,6 +34,8 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
     public const string Element = "acousticmultimixer";
 
     internal const string MonoCaps = "audio/x-raw,format=F32LE,layout=interleaved,rate=48000,channels=1";
+
+    internal const string StereoCaps = "audio/x-raw,format=F32LE,layout=interleaved,rate=48000,channels=2,channel-mask=(bitmask)0x3";
 
     private readonly MixEngineContext _context;
     private readonly ConcurrentDictionary<Guid, Member> _members = new();
@@ -53,7 +56,7 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         var id = context.RoomId.ToString("N")[..8];
         _slots = new Member?[context.MaxParticipants + 1];
         _sourceSlots = context.SpatialSettings is not null && RoomManager.PlaysSources(true, Name, context.Options.Sources)
-            ? context.Options.Sources.MaxPerRoom
+            ? context.Options.Sources.MaxPerRoom * 2 // all may be stereo; a spare input costs nothing measurable
             : 0;
         _mixer = ElementFactory.MakeWithProperties(Element, new Dictionary<string, object?>
         {
@@ -342,8 +345,10 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
 
     public void AddSource(AudioSourceSnapshot source, string channelName)
     {
-        var n = Enumerable.Range(_slots.Length, _sourceSlots).Except(_sources.Values.Select(s => s.Number)).DefaultIfEmpty(-1).First();
-        if (n < 0)
+        var stereo = source.RightPosition is not null;
+        var free = Enumerable.Range(_slots.Length, _sourceSlots).Except(_sources.Values.SelectMany(s => s.Outputs).Select(o => o.Number))
+            .Take(stereo ? 2 : 1).ToList();
+        if (free.Count < (stereo ? 2 : 1))
         {
             _context.Log.LogWarning("Room {RoomId}: no mixer input left for audio source {Name}", _context.RoomId, source.Name);
             return;
@@ -354,15 +359,43 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         channel.SetProperty("latency-time", SourceLatency);
         channel.SetProperty("period-time", SourcePeriod);
         var capsfilter = Make("capsfilter", $"sourcecaps-{id}");
-        using (var caps = Caps.FromString(MonoCaps))
+        using (var caps = Caps.FromString(stereo ? StereoCaps : MonoCaps))
         {
             capsfilter.SetProperty("caps", caps);
         }
-        var pad = _mixer.RequestPadSimple($"sink_{n}") ?? throw new InvalidOperationException($"No mixer pad sink_{n}.");
-        _sources[source.Id] = new SourceInput(n, pad, channel, capsfilter);
+        var input = _sources[source.Id] = new SourceInput(channel, capsfilter, free.Select(n => new SourceOutput(n,
+            _mixer.RequestPadSimple($"sink_{n}") ?? throw new InvalidOperationException($"No mixer pad sink_{n}."))).ToList());
         UpdateSource(source); // its place before its audio
-        Add(Pipeline, capsfilter, channel);
-        Link(capsfilter.GetStaticPad("src"), pad, "audio source → mixer");
+        if (!stereo)
+        {
+            Add(Pipeline, capsfilter, channel);
+            Link(capsfilter.GetStaticPad("src"), input.Outputs[0].SinkPad, "audio source → mixer");
+        }
+        else
+        {
+            // One stream until here, so that left and right cannot drift apart.
+            var tee = Make("tee", $"sourcetee-{id}");
+            var sides = new[] { "left", "right" }.Select((side, i) =>
+            {
+                var matrix = Make("audiomixmatrix", $"source{side}-{id}");
+                matrix.SetProperty("in-channels", 2u);
+                matrix.SetProperty("out-channels", 1u);
+                Global.UtilSetObjectArg(matrix, "matrix", i == 0 ? "<<(double)1, (double)0>>" : "<<(double)0, (double)1>>");
+                return matrix;
+            }).ToList();
+            input.Splitter.AddRange([tee, .. sides]);
+            Add(Pipeline, [.. sides, tee, capsfilter, channel]);
+            Link(capsfilter.GetStaticPad("src"), tee.GetStaticPad("sink"), "audio source → tee");
+            for (var i = 0; i < 2; i++)
+            {
+                Link(sides[i].GetStaticPad("src"), input.Outputs[i].SinkPad, "audio source → mixer");
+                Link(tee.RequestPadSimple("src_%u"), sides[i].GetStaticPad("sink"), "tee → side");
+            }
+            foreach (var element in input.Splitter.AsEnumerable().Reverse())
+            {
+                element.SyncStateWithParent();
+            }
+        }
         Link(channel.GetStaticPad("src"), capsfilter.GetStaticPad("sink"), "audio source → caps");
         capsfilter.SyncStateWithParent();
         channel.SyncStateWithParent();
@@ -370,11 +403,16 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
 
     public void UpdateSource(AudioSourceSnapshot source)
     {
-        if (_sources.TryGetValue(source.Id, out var input))
+        if (!_sources.TryGetValue(source.Id, out var input))
         {
-            var wanted = new PadSettings(source.Volume, false, source.Position, null, "trims");
-            Apply(input.SinkPad, input.Applied, wanted);
-            input.Applied = wanted;
+            return;
+        }
+        for (var i = 0; i < input.Outputs.Count; i++)
+        {
+            var output = input.Outputs[i];
+            var wanted = new PadSettings(source.Volume, false, i == 0 ? source.Position : source.RightPosition ?? source.Position, null, "trims");
+            Apply(output.SinkPad, output.Applied, wanted);
+            output.Applied = wanted;
         }
     }
 
@@ -384,24 +422,36 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         {
             return;
         }
-        if (input.Caps.GetStaticPad("src") is { } src && src.IsLinked())
+        if (input.Channel.GetStaticPad("src") is { } src && src.IsLinked())
         {
-            UnlinkWhenIdle(src, input.SinkPad, _context.Log, $"{input.Channel.Name} → {input.SinkPad.Name}");
+            // Nothing is being pushed after this, so the rest can go.
+            UnlinkWhenIdle(src, input.Caps.GetStaticPad("sink")!, _context.Log, $"{input.Channel.Name} → {input.Caps.Name}");
         }
-        Remove(Pipeline, [input.Channel, input.Caps]);
-        _mixer.ReleaseRequestPad(input.SinkPad);
+        Remove(Pipeline, [input.Channel, input.Caps, .. input.Splitter]);
+        foreach (var output in input.Outputs)
+        {
+            _mixer.ReleaseRequestPad(output.SinkPad);
+        }
     }
 
     /// <summary>What a source's input adds to the room's latency query: less than the clients' jitter buffers, so voices wait no longer for it.</summary>
     private const ulong SourceLatency = 40_000_000;
     private const ulong SourcePeriod = 20_000_000;
 
-    private sealed class SourceInput(int number, Pad sinkPad, Element channel, Element caps)
+    /// <param name="outputs">One for a mono source; left and right for a stereo one.</param>
+    private sealed class SourceInput(Element channel, Element caps, List<SourceOutput> outputs)
+    {
+        public Element Channel { get; } = channel;
+        public Element Caps { get; } = caps;
+        /// <summary>What takes a stereo source apart.</summary>
+        public List<Element> Splitter { get; } = [];
+        public List<SourceOutput> Outputs { get; } = outputs;
+    }
+
+    private sealed class SourceOutput(int number, Pad sinkPad)
     {
         public int Number { get; } = number;
         public Pad SinkPad { get; } = sinkPad;
-        public Element Channel { get; } = channel;
-        public Element Caps { get; } = caps;
         public PadSettings? Applied { get; set; }
     }
 

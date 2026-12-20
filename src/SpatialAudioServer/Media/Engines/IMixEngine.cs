@@ -141,7 +141,7 @@ internal interface ISourceInputs
     /// <param name="channel">Where its player puts its audio (<see cref="SourcePlayer.NewChannel"/>).</param>
     void AddSource(AudioSourceSnapshot source, string channel);
 
-    /// <summary>Moved, or another volume.</summary>
+    /// <summary>Moved, or another volume. One that becomes stereo or mono is removed and added again.</summary>
     void UpdateSource(AudioSourceSnapshot source);
 
     void RemoveSource(Guid sourceId);

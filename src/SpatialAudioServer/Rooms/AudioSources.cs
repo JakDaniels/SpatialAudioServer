@@ -16,6 +16,9 @@ namespace SpatialAudioServer.Rooms;
 public sealed record AudioSourceSnapshot(
     Guid Id, Guid RoomId, string Name, string Url, Vec3 Position, double Volume, bool Loop, bool Playing, string? Owner, DateTimeOffset CreatedAt)
 {
+    /// <summary>Stereo: where the right channel is heard from, and the left from <see cref="Position"/>. Null: mono, mixed down if need be.</summary>
+    public Vec3? RightPosition { get; init; }
+
     /// <summary>Where it has got to.</summary>
     [JsonIgnore]
     public PlayClock Clock { get; init; } = new(TimeSpan.Zero, CreatedAt, 0);
@@ -53,20 +56,23 @@ public enum AudioSourceStatus
 /// <param name="PositionSeconds">How far into the file it is.</param>
 public sealed record AudioSourceDetails(
     Guid Id, Guid RoomId, string Name, string Url, Vec3 Position, double Volume, bool Loop, bool Playing, string? Owner,
-    DateTimeOffset CreatedAt, AudioSourceStatus Status, double? PositionSeconds, double? DurationSeconds);
+    DateTimeOffset CreatedAt, AudioSourceStatus Status, double? PositionSeconds, double? DurationSeconds, Vec3? RightPosition = null);
 
 /// <summary>What the media layer knows of a source: null status while the room's media is not running.</summary>
 public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Duration);
 
 public sealed record AddSourceCommand(
-    string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null);
+    string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null,
+    Vec3? RightPosition = null);
 
+/// <param name="Stereo">False: back to mono, without a right position.</param>
 /// <param name="Restart">True: play from the beginning (also after the end, or to try a failed file again).</param>
 public sealed record UpdateSourceCommand(
     string? Name = null, string? Url = null, Vec3? Position = null, double? Volume = null, bool? Loop = null, bool? Playing = null,
-    bool? Restart = null, string? Owner = null);
+    bool? Restart = null, string? Owner = null, Vec3? RightPosition = null, bool? Stereo = null);
 
-public sealed record SourceMove(Guid Id, Vec3? Position);
+/// <summary>Either place, or both.</summary>
+public sealed record SourceMove(Guid Id, Vec3? Position = null, Vec3? RightPosition = null);
 
 /// <summary>Several sources' positions at once, for sources that move.</summary>
 public sealed record MoveSourcesCommand(IReadOnlyList<SourceMove>? Sources);

@@ -42,6 +42,7 @@ public sealed partial class RoomManager
             .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url) is null, SourceFiles.UrlProblem(command.Url ?? "") ?? "")
             .Check("position", command.Position is not null, "is required")
             .Position("position", command.Position)
+            .Position("rightPosition", command.RightPosition)
             .Range("volume", command.Volume, 0, MaxSourceVolume)
             .Optional("owner", command.Owner, Validation.MaxExternalIdLength)
             .ThrowIfInvalid();
@@ -67,7 +68,10 @@ public sealed partial class RoomManager
             }
             var now = time.GetUtcNow();
             source = new AudioSourceSnapshot(Guid.NewGuid(), roomId, name, command.Url!.Trim(), command.Position!,
-                command.Volume ?? 1, command.Loop ?? false, command.Playing ?? true, command.Owner, now);
+                command.Volume ?? 1, command.Loop ?? false, command.Playing ?? true, command.Owner, now)
+            {
+                RightPosition = command.RightPosition,
+            };
             sources.Save(source);
             room.Sources[source.Id] = source;
             activity.Event("source.added", roomId, detail: $"{source.Name} ({source.Url})");
@@ -84,6 +88,7 @@ public sealed partial class RoomManager
             .Optional("name", command.Name, Validation.MaxNameLength)
             .Check("url", command.Url is null || SourceFiles.UrlProblem(command.Url) is null, SourceFiles.UrlProblem(command.Url ?? "") ?? "")
             .Position("position", command.Position)
+            .Position("rightPosition", command.RightPosition)
             .Range("volume", command.Volume, 0, MaxSourceVolume)
             .Optional("owner", command.Owner, Validation.MaxExternalIdLength)
             .ThrowIfInvalid();
@@ -96,12 +101,17 @@ public sealed partial class RoomManager
             var was = FindSource(room, sourceId);
             var name = command.Name?.Trim() ?? was.Name;
             CheckSourceName(room, name, sourceId);
+            new Validation()
+                .Check("stereo", command.Stereo != true || command.RightPosition is not null || was.RightPosition is not null, "needs a rightPosition")
+                .Check("stereo", command.Stereo != false || command.RightPosition is null, "cannot be false with a rightPosition")
+                .ThrowIfInvalid();
             var now = time.GetUtcNow();
             var source = was with
             {
                 Name = name,
                 Url = command.Url?.Trim() ?? was.Url,
                 Position = command.Position ?? was.Position,
+                RightPosition = command.Stereo == false ? null : command.RightPosition ?? was.RightPosition,
                 Volume = command.Volume ?? was.Volume,
                 Loop = command.Loop ?? was.Loop,
                 Playing = command.Playing ?? was.Playing,
@@ -150,7 +160,10 @@ public sealed partial class RoomManager
         var validation = new Validation();
         for (var i = 0; i < moves.Count; i++)
         {
-            validation.Check($"sources[{i}].position", moves[i].Position is not null, "is required").Position($"sources[{i}].position", moves[i].Position);
+            validation
+                .Check($"sources[{i}].position", moves[i].Position is not null || moves[i].RightPosition is not null, "or rightPosition is required")
+                .Position($"sources[{i}].position", moves[i].Position)
+                .Position($"sources[{i}].rightPosition", moves[i].RightPosition);
         }
         validation.ThrowIfInvalid();
         var unknown = new List<Guid>();
@@ -165,9 +178,13 @@ public sealed partial class RoomManager
                 {
                     unknown.Add(move.Id);
                 }
-                else if (source.Position != move.Position)
+                else if (source with
+                    {
+                        Position = move.Position ?? source.Position,
+                        RightPosition = move.RightPosition ?? source.RightPosition,
+                    } is var moved && moved != source)
                 {
-                    room.Sources[move.Id] = source with { Position = move.Position! };
+                    room.Sources[move.Id] = moved;
                     room.UnsavedSources.Add(move.Id);
                 }
             }
@@ -248,6 +265,10 @@ public sealed partial class RoomManager
         {
             what.Add(now.Url);
         }
+        if ((now.RightPosition is null) != (was.RightPosition is null))
+        {
+            what.Add(now.RightPosition is null ? "mono" : "stereo");
+        }
         if (now.Loop != was.Loop)
         {
             what.Add(now.Loop ? "loop" : "once");
@@ -282,7 +303,7 @@ public sealed partial class RoomManager
         }
         return new AudioSourceDetails(s.Id, s.RoomId, s.Name, s.Url, s.Position, s.Volume, s.Loop, s.Playing, s.Owner, s.CreatedAt, status,
             state?.Duration is null && s.Loop ? null : Math.Round(position.TotalSeconds, 2),
-            state?.Duration is { } d ? Math.Round(d.TotalSeconds, 2) : null);
+            state?.Duration is { } d ? Math.Round(d.TotalSeconds, 2) : null, s.RightPosition);
     }
 
     private string SourceFolder => SourceFiles.Folder(SourceSettings, storage.Value, environment);

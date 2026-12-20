@@ -188,6 +188,12 @@ internal static class Migrations
         );
         CREATE INDEX ix_room_sources_room ON room_sources(room_id);
         """,
+        // 16: stereo audio sources: where the right channel is (null: mono).
+        """
+        ALTER TABLE room_sources ADD COLUMN right_x REAL;
+        ALTER TABLE room_sources ADD COLUMN right_y REAL;
+        ALTER TABLE room_sources ADD COLUMN right_z REAL;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

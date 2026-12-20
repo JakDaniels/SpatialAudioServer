@@ -38,6 +38,12 @@ public sealed class AudioSourceApiTests : IDisposable
         var paused = await (await api.PatchAsJsonAsync(path, new { playing = false, volume = 2 })).Read<AudioSourceDetails>();
         Assert.Equal((false, 2d, true), (paused.Playing, paused.Volume, paused.Loop));
 
+        Assert.Null(paused.RightPosition);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.PatchAsJsonAsync(path, new { stereo = true })).StatusCode);
+        var stereo = await (await api.PatchAsJsonAsync(path, new { rightPosition = new Vec3(4, 5, 6) })).Read<AudioSourceDetails>();
+        Assert.Equal((new Vec3(1, 2, 3), new Vec3(4, 5, 6)), (stereo.Position, stereo.RightPosition));
+        Assert.Null((await (await api.PatchAsJsonAsync(path, new { stereo = false })).Read<AudioSourceDetails>()).RightPosition);
+
         Assert.Equal(HttpStatusCode.Conflict, (await api.PostAsJsonAsync($"/api/rooms/{room.Id}/sources", Rain("RAIN"))).StatusCode);
         Assert.Equal(0, (await (await api.GetAsync($"/api/rooms/{room.Id}")).Read<RoomSnapshot>()).ParticipantCount); // not a person
 
@@ -56,7 +62,7 @@ public sealed class AudioSourceApiTests : IDisposable
             sourceId = (await (await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources", Rain())).Read<AudioSourceDetails>()).Id;
             var stranger = Guid.NewGuid();
             var moved = await (await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources/positions",
-                new { sources = new[] { new { id = sourceId, position = new Vec3(7, 8, 9) }, new { id = stranger, position = new Vec3(0, 0, 0) } } }))
+                new { sources = new[] { new SourceMove(sourceId, new Vec3(7, 8, 9), new Vec3(9, 8, 7)), new SourceMove(stranger, new Vec3(0, 0, 0)) } }))
                 .Read<MoveSourcesResult>();
             Assert.Equal(1, moved.Moved);
             Assert.Equal([stranger], moved.Unknown);
@@ -66,6 +72,7 @@ public sealed class AudioSourceApiTests : IDisposable
         {
             var source = await (await api.GetAsync($"/api/rooms/{roomId}/sources/{sourceId}")).Read<AudioSourceDetails>();
             Assert.Equal(new Vec3(7, 8, 9), source.Position);
+            Assert.Equal(new Vec3(9, 8, 7), source.RightPosition);
             await api.DeleteAsync($"/api/rooms/{roomId}");
         }
         using (var connection = new Storage.Database(_dir.File("server.db")).Open())
