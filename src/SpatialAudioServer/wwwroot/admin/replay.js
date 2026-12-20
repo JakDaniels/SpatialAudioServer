@@ -1,7 +1,8 @@
 // Copyright 2026 Simon Annetts/Jak Daniels
 // SPDX-License-Identifier: Apache-2.0
 
-// The map's Recorded view: how people moved in a period of the past, with a time slider and playback. map.js draws what
+// The map's Recorded view: how people moved in a period of the past, with a time slider and playback, or where
+// they spent their time (heat.js). map.js draws what
 // scene() returns, each time changed() is called.
 
 import { $, dateTime, escapeHtml, request, setHtml } from "./lib.js";
@@ -99,11 +100,19 @@ function countUntil(points, time) {
   return low;
 }
 
-/** Who was where at the chosen moment, for map.js to draw; null before anything has loaded. */
+const isHeat = () => $("replayShow").value === "heat";
+const jumpFor = spacing => 50 + 20 * spacing; // thinned out, a walk has longer steps
+
+/** Who was where at the chosen moment, or where they all spent the period, for map.js to draw; null before anything has loaded. */
 export function scene() {
   if (!replay.reply) return null;
+  if (isHeat()) {
+    const { from, to, extent } = replay, spacing = replay.reply.spacingSeconds;
+    const stays = replay.people.filter(p => !replay.hidden.has(p.key)).map(p => ({ key: p.key, name: p.displayName, left: p.left, points: p.points }));
+    return { people: [], extent, heat: { stays, from, to, spacing, jump: jumpFor(spacing) } };
+  }
   const { at } = replay, minutes = Number($("replayTrail").value), keep = minutes ? minutes * 60_000 : Math.max(1, replay.to - replay.from);
-  const spacing = replay.reply.spacingSeconds, jump = 50 + 20 * spacing; // thinned out, a walk has longer steps
+  const spacing = replay.reply.spacingSeconds, jump = jumpFor(spacing);
   const people = [];
   for (const p of replay.people) {
     const count = countUntil(p.points, at), gone = at > p.left;
@@ -167,6 +176,11 @@ $("replayFrom").onchange = () => load(new Date($("replayFrom").value).getTime())
 $("replaySpan").onchange = () => load(replay.reply ? replay.from : Date.now() - span());
 $("replayEarlier").onclick = () => load((replay.reply ? replay.from : Date.now()) - span());
 $("replayLater").onclick = () => load((replay.reply ? replay.from : Date.now()) + span());
+$("replayShow").onchange = () => {
+  pause();
+  $("replayControls").hidden = isHeat();
+  replay.changed();
+};
 $("replayTrail").onchange = () => replay.changed();
 $("replayNote").onclick = event => { const button = event.target.closest("[data-from]"); if (button) load(Number(button.dataset.from)); };
 

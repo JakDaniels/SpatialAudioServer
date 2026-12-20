@@ -160,6 +160,9 @@
             </div>
             <div id="replay" hidden>
               <div class="map-head">
+                <label>Show <select id="replayShow">
+                  <option value="paths" selected>movement</option><option value="heat">time spent (heat map)</option>
+                </select></label>
                 <label>From <input type="datetime-local" id="replayFrom"></label>
                 <label>for <select id="replaySpan">
                   <option value="15">15 minutes</option><option value="60" selected>an hour</option><option value="360">6 hours</option>
@@ -169,7 +172,7 @@
                 <button class="small" type="button" id="replayLater">Later</button>
                 <span class="hint" id="replayNote" role="status"></span>
               </div>
-              <div class="map-head">
+              <div class="map-head" id="replayControls">
                 <button class="small" type="button" id="replayPlay">Play</button>
                 <input type="range" id="replayTime" step="1000" aria-label="Time">
                 <span id="replayNow"></span>
@@ -184,6 +187,10 @@
             <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people in this room"><g id="mapGround"></g><g id="mapPeople"></g></svg></div>
             <p id="mapPerson"></p>
             <p class="hint" id="mapOff"></p>
+            <details id="heatBusiest" hidden>
+              <summary>The busiest places</summary>
+              <table><thead><tr><th>Around</th><th>Time</th><th>People</th></tr></thead><tbody></tbody></table>
+            </details>
             <details id="replayWho" hidden>
               <summary>Whose paths to show</summary>
               <p><button class="small" type="button" id="replayAll">Everyone</button> <button class="small" type="button" id="replayNone">Nobody</button></p>

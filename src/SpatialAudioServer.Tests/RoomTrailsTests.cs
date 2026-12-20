@@ -234,6 +234,26 @@ public sealed class RoomTrailsTests : IDisposable
     }
 
     [Fact]
+    public void After_a_crash_people_left_when_the_server_was_last_running()
+    {
+        var database = new Database(_dir.File("crashed.db"));
+        var log = new ActivityLog(database, _clock);
+        Guid room = Guid.NewGuid(), early = Guid.NewGuid(), late = Guid.NewGuid();
+        var lastRunning = DateTimeOffset.FromUnixTimeSeconds(_clock.Now.ToUnixTimeSeconds() - 86_400);
+        log.SessionStarted(early, room, null, "Early", lastRunning.AddHours(-1));
+        log.SessionStarted(late, room, null, "Late", lastRunning.AddSeconds(20)); // since the last recording
+        using (var connection = database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"INSERT INTO load_history (step, at, samples) VALUES (60, {lastRunning.ToUnixTimeSeconds() - 60}, 6), (3600, {lastRunning.ToUnixTimeSeconds()}, 6)";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal(2, log.CloseOpenSessions("server-restart"));
+        Assert.Equal([lastRunning, lastRunning.AddSeconds(20)], log.Sessions(room).Select(s => s.LeftAt!.Value));
+    }
+
+    [Fact]
     public async Task Recording_can_be_turned_off()
     {
         _options.RecordPaths = false;

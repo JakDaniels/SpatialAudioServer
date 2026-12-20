@@ -9,6 +9,7 @@
 
 import { $, escapeHtml, poll, request, setHtml } from "./lib.js";
 import * as replay from "./replay.js";
+import { busiest, cellFor, describeSquare, drawHeat, heatKey, heatOf, squareAt } from "./heat.js";
 
 const JUMP = 50;          // metres between two points a trail does not join up: a teleport
 const FADES = 5;          // steps a trail fades in
@@ -26,6 +27,9 @@ const map = {
   selected: null,        // participant id
   recorded: false,       // the past, not now
   bounds: null,          // { extent, region, box } of the recorded period
+  heat: null,            // what heat.js made of it
+  toRoom: null,          // turns a point of the SVG into a place in the room
+  pointed: null,         // the last place pointed at
 };
 let asked = 0;
 
@@ -40,7 +44,7 @@ export function show(roomId) {
 
 function setRecorded(recorded) {
   map.recorded = recorded;
-  map.bounds = null;
+  map.bounds = map.heat = map.pointed = null;
   $("mapLive").setAttribute("aria-pressed", !recorded);
   $("mapRecorded").setAttribute("aria-pressed", recorded);
   $("replay").hidden = !recorded;
@@ -161,6 +165,11 @@ function render() {
     setHtml($("mapGround"), ground({ view, region, parcel: region && cellsOf(parcel), voiceOff: region && cellsOf(voiceOff), px, py, frame }));
   }
 
+  map.toRoom = (x, y) => ({ x: view.x + (x - MARGIN.left) / scale, y: view.y + (MARGIN.top + height - y) / scale });
+  $("map").classList.toggle("with-heat", !!scene.heat);
+  $("heatBusiest").hidden = !scene.heat;
+  if (scene.heat) return renderHeat(scene, region, view, px, py, parcel, voiceOff);
+
   if (!people.some(p => p.id === map.selected)) map.selected = null;
   const focused = document.activeElement?.closest?.("#mapPeople [data-person]")?.dataset.person;
   setHtml($("mapPeople"), `<g clip-path="url(#mapClip)">${people.map(p => trail(p, scene, px, py)).join("")}</g>${dots(people, px, py, frame)}`);
@@ -180,6 +189,28 @@ function render() {
     unplaced.length ? `Without a position: ${names(unplaced)}.` : "",
     outside.length ? `Outside the region: ${names(outside)}.` : "",
   ].filter(Boolean).join(" "));
+}
+
+function renderHeat(scene, region, view, px, py, parcel, voiceOff) {
+  const cell = cellFor(view), origin = region ?? { x: 0, y: 0 }, of = JSON.stringify([region, cell]);
+  if (map.heat?.extent !== scene.extent || map.heat.of !== of) {
+    map.heat = { extent: scene.extent, of, result: heatOf(scene.heat, cell, origin, p => inside(region, p)) };
+  }
+  const heat = map.heat.result;
+  setHtml($("mapPeople"), drawHeat(heat, px, py));
+  const key = [heatKey(heat)];
+  if (region && parcel) key.push("Outlined: this room's parcel.");
+  if (region && voiceOff) key.push("Striped: no voice.");
+  setHtml($("mapKey"), key.join(" "));
+  setHtml($("heatBusiest").querySelector("tbody"), busiest(heat, origin));
+  setHtml($("mapOff"), heat.outside.length ? `Outside the region: ${escapeHtml(heat.outside.join(", "))}.` : "");
+  describePointed();
+}
+
+function describePointed() {
+  if (!map.heat || !$("map").classList.contains("with-heat")) return;
+  const heat = map.heat.result;
+  setHtml($("mapPerson"), describeSquare(heat, map.pointed && squareAt(heat, map.pointed.x, map.pointed.y), heat.origin));
 }
 
 function recordedBox(region, extent) {
@@ -316,6 +347,12 @@ function choose(event) {
 }
 
 $("map").onpointerdown = choose; // not click: the dots may be drawn again before the button comes up
+$("map").onpointermove = event => {
+  if (!map.toRoom) return;
+  const box = $("map").getBoundingClientRect();
+  map.pointed = map.toRoom(event.clientX - box.left, event.clientY - box.top);
+  describePointed();
+};
 $("map").onkeydown = event => {
   if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(event); }
   else if (event.key === "Escape") { map.selected = null; render(); }
