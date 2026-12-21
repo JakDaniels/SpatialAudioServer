@@ -107,6 +107,33 @@ public sealed class AudioSourceMediaTests : MediaTestBase
     }
 
     [SkippableFact]
+    public async System.Threading.Tasks.Task A_speaker_is_quieter_behind_and_a_short_range_is_not_heard_far_off()
+    {
+        var room = await CreateRoomAsync(spatial: true);
+        MakeFile("tone.wav");
+        var listener = await JoinAsync(room.Id, 0, talking: false, position: new Vec3(0, 0, 0), orientation: new Quat(0, 0, 0, 1));
+        // 5 m east of the listener, facing them (west).
+        var source = await AddAsync(room.Id, new
+        {
+            name = "speaker", url = "file:tone.wav", loop = true, position = new Vec3(5, 0, 0), direction = new Vec3(-1, 0, 0), shape = "speaker",
+        });
+        await SettleAndMeasureAsync([listener], _ => [Tone]);
+        var facing = listener.Meter.Levels()[Tone];
+
+        // Turned away: the speaker's outer level (0.3) and its low-pass (3 kHz, a little off a 1.4 kHz tone).
+        await Api.PostAsJsonAsync($"/api/rooms/{room.Id}/sources/positions",
+            new { sources = new[] { new SourceMove(source.Id, Direction: new Vec3(1, 0, 0)) } });
+        await System.Threading.Tasks.Task.Delay(500);
+        await SettleAndMeasureAsync([listener], _ => [Tone]);
+        var away = listener.Meter.Levels()[Tone];
+        Assert.InRange((away.Left + away.Right) / (facing.Left + facing.Right), 0.15, 0.45);
+
+        // A range of 3 m: not heard 5 m away.
+        await ChangeAsync(source, new { range = 3 });
+        AssertHears(await SettleAndMeasureAsync([listener], _ => []), _ => []);
+    }
+
+    [SkippableFact]
     public async System.Threading.Tasks.Task A_stereo_files_sides_are_heard_each_from_their_own_place()
     {
         var room = await CreateRoomAsync(spatial: true);

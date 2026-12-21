@@ -56,6 +56,27 @@ internal sealed class Validation
     }
 
     /// <summary>A rule that the other helpers do not cover: fails <paramref name="field"/> unless <paramref name="ok"/>.</summary>
+    /// <summary>An audio source's direction (not zero), shape (a known one; custom needs a cone), cone values and range.</summary>
+    public Validation SourceShape(Vec3? direction, string? shape, SourceCone? cone, double? range, string prefix = "")
+    {
+        if (direction is { } d)
+        {
+            Check($"{prefix}direction", double.IsFinite(d.X) && double.IsFinite(d.Y) && double.IsFinite(d.Z)
+                && Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z) > 1e-9, "must be a direction, not zero");
+        }
+        var name = shape?.Trim().ToLowerInvariant();
+        Check($"{prefix}shape", name is null || SourceShapes.Names.Contains(name), $"must be one of {string.Join(", ", SourceShapes.Names)}");
+        Check($"{prefix}cone", name is null or SourceShapes.Custom || cone is null, "is only for the custom shape");
+        if (cone is not null)
+        {
+            Range($"{prefix}cone.inner", cone.Inner, 0, 360);
+            Range($"{prefix}cone.outer", cone.Outer, 0, 360);
+            Range($"{prefix}cone.outerGain", cone.OuterGain, 0, 1);
+            Range($"{prefix}cone.outerCutoff", cone.OuterCutoff, 20, 20000);
+        }
+        return Range($"{prefix}range", range, 0, 100_000);
+    }
+
     public Validation Check(string field, bool ok, string message)
     {
         if (!ok)

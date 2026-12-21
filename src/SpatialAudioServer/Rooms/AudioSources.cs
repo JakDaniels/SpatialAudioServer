@@ -19,6 +19,18 @@ public sealed record AudioSourceSnapshot(
     /// <summary>Stereo: where the right channel is heard from, and the left from <see cref="Position"/>. Null: mono, mixed down if need be.</summary>
     public Vec3? RightPosition { get; init; }
 
+    /// <summary>Which way it faces (any length; null: east, +x). Heard only through a <see cref="Shape"/> other than everywhere.</summary>
+    public Vec3? Direction { get; init; }
+
+    /// <summary>How its level depends on the direction it is heard from: one of <see cref="SourceShapes.Names"/>.</summary>
+    public string Shape { get; init; } = SourceShapes.Everywhere;
+
+    /// <summary>The cone's values for the <c>custom</c> shape; null otherwise.</summary>
+    public SourceCone? Cone { get; init; }
+
+    /// <summary>Metres to silence: the room's distance curve stretched to it. Null: the room's own.</summary>
+    public double? Range { get; init; }
+
     /// <summary>Where it has got to.</summary>
     [JsonIgnore]
     public PlayClock Clock { get; init; } = new(TimeSpan.Zero, CreatedAt, 0);
@@ -57,12 +69,42 @@ public enum AudioSourceStatus
     NotHeard,
 }
 
+/// <summary>
+/// A direction cone (acousticmultimixer's pad properties): full level within <paramref name="Inner"/> (the whole angle,
+/// degrees, around the way it faces), <paramref name="OuterGain"/> beyond <paramref name="Outer"/>, and a low-pass at
+/// <paramref name="OuterCutoff"/> Hz there (20000: none).
+/// </summary>
+public sealed record SourceCone(double Inner, double Outer, double OuterGain, double OuterCutoff);
+
+/// <summary>The named shapes (PLAN.md "Audio sources", decided 2026-12-20). Their values are a first guess, to tune by ear.</summary>
+public static class SourceShapes
+{
+    public const string Everywhere = "everywhere";
+    public const string Custom = "custom";
+
+    private static readonly Dictionary<string, SourceCone> Cones = new(StringComparer.Ordinal)
+    {
+        [Everywhere] = new(360, 360, 0, 20000),
+        // A loudspeaker cabinet: clear in front, duller and quieter behind.
+        ["speaker"] = new(90, 220, 0.3, 3000),
+        // A horn or megaphone: a narrow beam, little behind.
+        ["horn"] = new(40, 120, 0.1, 2000),
+    };
+
+    public static IReadOnlyList<string> Names { get; } = [.. Cones.Keys, Custom];
+
+    /// <summary>The cone a source has: its shape's, or its own for <c>custom</c>.</summary>
+    public static SourceCone ConeOf(AudioSourceSnapshot source) =>
+        source.Shape == Custom && source.Cone is { } cone ? cone : Cones.GetValueOrDefault(source.Shape, Cones[Everywhere]);
+}
+
 /// <summary>A source as the API shows it.</summary>
 /// <param name="DurationSeconds">The file's length; null until it has been opened.</param>
 /// <param name="PositionSeconds">How far into the file it is.</param>
 public sealed record AudioSourceDetails(
     Guid Id, Guid RoomId, string Name, string Url, Vec3 Position, double Volume, bool Loop, bool Playing, string? Owner,
-    DateTimeOffset CreatedAt, AudioSourceStatus Status, double? PositionSeconds, double? DurationSeconds, Vec3? RightPosition = null);
+    DateTimeOffset CreatedAt, AudioSourceStatus Status, double? PositionSeconds, double? DurationSeconds, Vec3? RightPosition = null,
+    Vec3? Direction = null, string Shape = SourceShapes.Everywhere, SourceCone? Cone = null, double? Range = null);
 
 /// <summary>What the media layer knows of a source: null status while the room's media is not running.</summary>
 public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Duration);
@@ -72,18 +114,21 @@ public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Durat
 /// <param name="Files">The names of those that can be played.</param>
 public sealed record SourceChoices(bool Enabled, string Folder, IReadOnlyList<string> Files, int MaxPerRoom, int MaxTotal, bool Streams = false);
 
+/// <param name="Shape">everywhere, speaker, horn, or custom (with <paramref name="Cone"/>; a cone alone means custom).</param>
+/// <param name="Range">Metres to silence; 0: the room's own.</param>
 public sealed record AddSourceCommand(
     string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null,
-    Vec3? RightPosition = null);
+    Vec3? RightPosition = null, Vec3? Direction = null, string? Shape = null, SourceCone? Cone = null, double? Range = null);
 
 /// <param name="Stereo">False: back to mono, without a right position.</param>
 /// <param name="Restart">True: play from the beginning (also after the end, or to try a failed file again).</param>
 public sealed record UpdateSourceCommand(
     string? Name = null, string? Url = null, Vec3? Position = null, double? Volume = null, bool? Loop = null, bool? Playing = null,
-    bool? Restart = null, string? Owner = null, Vec3? RightPosition = null, bool? Stereo = null);
+    bool? Restart = null, string? Owner = null, Vec3? RightPosition = null, bool? Stereo = null, Vec3? Direction = null,
+    string? Shape = null, SourceCone? Cone = null, double? Range = null);
 
-/// <summary>Either place, or both.</summary>
-public sealed record SourceMove(Guid Id, Vec3? Position = null, Vec3? RightPosition = null);
+/// <summary>Either place, or both, and which way it faces.</summary>
+public sealed record SourceMove(Guid Id, Vec3? Position = null, Vec3? RightPosition = null, Vec3? Direction = null);
 
 /// <summary>Several sources' positions at once, for sources that move.</summary>
 public sealed record MoveSourcesCommand(IReadOnlyList<SourceMove>? Sources);

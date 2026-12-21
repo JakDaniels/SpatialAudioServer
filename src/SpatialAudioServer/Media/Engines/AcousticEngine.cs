@@ -131,6 +131,7 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
     /// </summary>
     private void ApplyParameters(JsonObject? parameters)
     {
+        var curveChanged = false;
         foreach (var (property, value) in Spatial.AcousticParameters.ElementSettings(parameters, _context.SpatialSettings))
         {
             if (_applied.TryGetValue(property, out var was) && was == value)
@@ -148,6 +149,14 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
             }
             Global.UtilSetObjectArg(_mixer, property, value);
             _applied[property] = value;
+            if (property is "reference-distance" or "max-range")
+            {
+                curveChanged = true;
+            }
+        }
+        if (curveChanged)
+        {
+            ReapplySourceShapes(); // their ranges stretch the room's curve
         }
     }
 
@@ -414,7 +423,90 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
             Apply(output.SinkPad, output.Applied, wanted);
             output.Applied = wanted;
         }
+        input.Snapshot = source;
+        ApplyShape(input, source);
     }
+
+    /// <summary>
+    /// A source's facing, cone, range and silence gate (off: music needs its quiet passages) onto its inputs, where
+    /// the plugin has them (0.5.0, acousticmultimixer#12); with an older one it is heard the same all round, with the
+    /// room's range, and a warning says so once if it was asked for more.
+    /// </summary>
+    private void ApplyShape(SourceInput input, AudioSourceSnapshot source)
+    {
+        if (input.Outputs.Count == 0)
+        {
+            return;
+        }
+        _sourceShapes ??= NativeGObject.HasProperty(input.Outputs[0].SinkPad.Handle, "cone-inner");
+        if (_sourceShapes != true)
+        {
+            if ((source.Shape != SourceShapes.Everywhere || source.Range is not null) && _shapeWarned.Add(source.Id))
+            {
+                _context.Log.LogWarning("Room {RoomId}: audio source {Name}'s shape and range need acousticmultimixer 0.5.0 or later: " +
+                    "it is heard the same all round, with the room's range", _context.RoomId, source.Name);
+            }
+            return;
+        }
+        var cone = SourceShapes.ConeOf(source);
+        var d = source.Direction ?? new Vec3(1, 0, 0);
+        var yaw = Math.Atan2(d.Y, d.X) * 180 / Math.PI;
+        var pitch = Math.Atan2(d.Z, Math.Sqrt(d.X * d.X + d.Y * d.Y)) * 180 / Math.PI;
+        double reference = -1, maxRange = -1; // the room's
+        if (source.Range is { } range && RoomCurve() is var (roomReference, roomMax) && roomMax > 0)
+        {
+            // The room's curve stretched: reference and range scaled together keep its shape.
+            reference = roomReference * range / roomMax;
+            maxRange = range;
+        }
+        var wanted = new ShapeSettings(yaw, pitch, cone, reference, maxRange);
+        foreach (var output in input.Outputs)
+        {
+            if (output.Shape == wanted)
+            {
+                continue;
+            }
+            var pad = output.SinkPad;
+            if (output.Shape is null)
+            {
+                pad.SetProperty("silence-threshold", -150.0);
+            }
+            pad.SetProperty("yaw", yaw);
+            pad.SetProperty("pitch", pitch);
+            pad.SetProperty("cone-inner", cone.Inner);
+            pad.SetProperty("cone-outer", cone.Outer);
+            pad.SetProperty("cone-outer-gain", cone.OuterGain);
+            pad.SetProperty("cone-outer-cutoff", cone.OuterCutoff);
+            pad.SetProperty("reference-distance", reference);
+            pad.SetProperty("max-range", maxRange);
+            output.Shape = wanted;
+        }
+    }
+
+    private void ReapplySourceShapes()
+    {
+        foreach (var input in _sources.Values)
+        {
+            if (input.Snapshot is { Range: not null } source)
+            {
+                ApplyShape(input, source);
+            }
+        }
+    }
+
+    /// <summary>The room's reference distance and range in effect on the mixer.</summary>
+    private (double Reference, double MaxRange) RoomCurve()
+    {
+        static double Read(Element mixer, string property, double fallback) =>
+            double.TryParse(NativeGObject.SerializeProperty(mixer.Handle, property), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : fallback;
+        return (Read(_mixer, "reference-distance", 2), Read(_mixer, "max-range", 60));
+    }
+
+    private bool? _sourceShapes;
+    private readonly HashSet<Guid> _shapeWarned = [];
+
+    private sealed record ShapeSettings(double Yaw, double Pitch, SourceCone Cone, double Reference, double MaxRange);
 
     public void RemoveSource(Guid sourceId)
     {
@@ -443,6 +535,8 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         /// <summary>What takes a stereo source apart.</summary>
         public List<Element> Splitter { get; } = [];
         public List<SourceOutput> Outputs { get; } = outputs;
+        /// <summary>What it was last set to.</summary>
+        public AudioSourceSnapshot? Snapshot { get; set; }
     }
 
     private sealed class SourceOutput(int number, Pad sinkPad)
@@ -450,6 +544,7 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
         public int Number { get; } = number;
         public Pad SinkPad { get; } = sinkPad;
         public PadSettings? Applied { get; set; }
+        public ShapeSettings? Shape { get; set; }
     }
 
     /// <summary>The participant's slot, taking a free one (and its pads) on first use.</summary>

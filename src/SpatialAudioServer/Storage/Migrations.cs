@@ -194,6 +194,18 @@ internal static class Migrations
         ALTER TABLE room_sources ADD COLUMN right_y REAL;
         ALTER TABLE room_sources ADD COLUMN right_z REAL;
         """,
+        // 17: audio sources' direction, shape (its cone for custom) and range (null: east, everywhere, the room's).
+        """
+        ALTER TABLE room_sources ADD COLUMN dir_x REAL;
+        ALTER TABLE room_sources ADD COLUMN dir_y REAL;
+        ALTER TABLE room_sources ADD COLUMN dir_z REAL;
+        ALTER TABLE room_sources ADD COLUMN shape TEXT;
+        ALTER TABLE room_sources ADD COLUMN cone_inner REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer_gain REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer_cutoff REAL;
+        ALTER TABLE room_sources ADD COLUMN range_m REAL;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

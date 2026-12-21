@@ -205,7 +205,7 @@
           <p class="warn" id="sourcesNote" role="status"></p>
           <div class="table-wrap">
             <table id="sources">
-              <thead><tr><th>Source</th><th>Status</th><th>Place (east, north, height)</th><th>Volume</th><th>Loop</th><th></th></tr></thead>
+              <thead><tr><th>Source</th><th>Status</th><th>Place (east, north, height)</th><th>Sound (shape, facing, range)</th><th>Volume</th><th>Loop</th><th></th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -223,6 +223,11 @@
               <div class="field-like" id="sourceRightField" hidden>Right side
                 <span class="place" id="sourceRight"><input type="number" step="any" aria-label="Right side: east"><input type="number" step="any" aria-label="Right side: north"><input type="number" step="any" aria-label="Right side: height"></span>
               </div>
+              <label>Shape <select id="sourceShape">
+                <option value="everywhere">everywhere: the same all round</option><option value="speaker">speaker: quieter and duller behind</option>
+                <option value="horn">horn: a narrow beam</option></select></label>
+              <label id="sourceFacingField" hidden>Facing <input id="sourceFacing" type="number" min="0" max="360" step="any" value="0" title="A compass bearing: 0 north, 90 east, 180 south, 270 west"></label>
+              <label>Range (m) <input id="sourceRange" type="number" min="1" max="100000" step="any" placeholder="the room's" title="How far it carries: the room's distance curve, stretched. Empty: the room's."></label>
               <label>Volume <input id="sourceVolume" class="gain" type="number" min="0" max="4" step="0.1" value="1" required></label>
               <label class="check"><input type="checkbox" id="sourceLoop" checked> Loop</label>
               <button type="submit">Add</button>

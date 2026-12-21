@@ -193,7 +193,8 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
 - **The end can come before the beginning:** the player decodes ahead, so near a file's end GStreamer says the end is reached
   before it says the file is ready. The player must not drop that message, or the loop stops (`A_loop_goes_round…`).
 - **Admin pages** (#59, `sources.js`, `map.js`): the Sources tab, and diamonds on the live map that can be moved by pointing.
-  Files are offered by name from the media folder, or a web address. Not there until the server has them: direction, range.
+  Files are offered by name from the media folder, or a web address. Shape and range per row; the facing as a compass
+  bearing (level only: a vertical part is shown and lost if changed there), drawn as a short line on the map.
 - **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
   bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
 - **Web streams are fetched by the server's own HTTP client, not GStreamer's** (`souphttpsrc`), and fed to `appsrc`: only
@@ -218,7 +219,9 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
 - **Direction, range and gate (step 4, decided 2026-12-20; needs acousticmultimixer#12):**
   - *Direction:* a cone (full level inside an inner angle, an outer level and a low-pass outside an outer angle), in 3D.
     Set by **named shapes** (`everywhere`, the default; e.g. `speaker`, `horn`), with the raw values for those who want
-    them. A following source faces the way its prim does (local +X); a fixed one is given a direction. Both sides of a
+    them. The API takes the facing as **a vector** in room axes (x east, y north, z up; decided 2026-12-21), so scripts
+    use `llRot2Fwd`; none means east. In-world a source faces the prim's local +X and turns with it, also with a fixed
+    place, unless a script gives a direction (owner word `aimed`). Both sides of a
     stereo source face the same way. Reflections and reverb get the input's level averaged over all directions, so a
     speaker facing away is still heard through the room.
   - *Range:* **one number**, metres to silence, which stretches the room's distance curve (its shape kept); volume

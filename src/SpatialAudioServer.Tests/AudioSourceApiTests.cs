@@ -106,6 +106,59 @@ public sealed class AudioSourceApiTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_sources_direction_shape_and_range_are_kept_changed_and_checked()
+    {
+        Guid roomId, sourceId;
+        using (var server = Server())
+        using (var api = server.CreateAuthedClient())
+        {
+            roomId = (await RoomAsync(api)).Id;
+            var made = await (await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources",
+                new { name = "stage", url = "file:rain.ogg", position = new Vec3(1, 2, 3), direction = new Vec3(0, 1, 0), shape = "speaker", range = 120 }))
+                .Read<AudioSourceDetails>();
+            sourceId = made.Id;
+            Assert.Equal("speaker", made.Shape);
+            Assert.Equal(new SourceCone(90, 220, 0.3, 3000), made.Cone); // the shape's values, shown
+            Assert.Equal(120, made.Range);
+            var path = $"/api/rooms/{roomId}/sources/{sourceId}";
+
+            // A cone alone makes it custom; then turned with a move, and back to the room's range.
+            var custom = await (await api.PatchAsJsonAsync(path, new { cone = new SourceCone(60, 180, 0.2, 2500), range = 0 }))
+                .Read<AudioSourceDetails>();
+            Assert.Equal("custom", custom.Shape);
+            Assert.Null(custom.Range);
+            await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources/positions",
+                new { sources = new[] { new SourceMove(sourceId, Direction: new Vec3(0, 0, -1)) } });
+
+            foreach (var bad in new object[]
+            {
+                new { shape = "trumpet" },
+                new { shape = "speaker", cone = new SourceCone(60, 180, 0.2, 2500) },
+                new { direction = new Vec3(0, 0, 0) },
+                new { range = -5 },
+                new { cone = new SourceCone(60, 180, 2, 2500) },
+            })
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, (await api.PatchAsJsonAsync(path, bad)).StatusCode);
+            }
+            Assert.Equal(HttpStatusCode.BadRequest, (await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources",
+                new { name = "x", url = "file:rain.ogg", position = new Vec3(1, 2, 3), shape = "custom" })).StatusCode);
+        }
+        using (var server = Server())
+        using (var api = server.CreateAuthedClient())
+        {
+            var source = await (await api.GetAsync($"/api/rooms/{roomId}/sources/{sourceId}")).Read<AudioSourceDetails>();
+            Assert.Equal(new Vec3(0, 0, -1), source.Direction);
+            Assert.Equal("custom", source.Shape);
+            Assert.Equal(new SourceCone(60, 180, 0.2, 2500), source.Cone);
+            Assert.Null(source.Range);
+            var back = await (await api.PatchAsJsonAsync($"/api/rooms/{roomId}/sources/{sourceId}", new { shape = "everywhere" }))
+                .Read<AudioSourceDetails>();
+            Assert.Equal(new SourceCone(360, 360, 0, 20000), back.Cone);
+        }
+    }
+
     [Theory]
     [InlineData("rain.ogg")]
     [InlineData("file:")]

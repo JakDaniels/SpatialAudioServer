@@ -97,13 +97,31 @@ function read(place) {
   return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
 }
 
+// ---------------------------------------------------------------------------------------------- direction
+
+/** A compass bearing (0 north, 90 east) from a direction in room axes (x east, y north); null means east. */
+const bearing = d => d ? round(((Math.atan2(d.x, d.y) * 180 / Math.PI) + 360) % 360) : 90;
+const facing = b => ({ x: round(Math.sin(b * Math.PI / 180)), y: round(Math.cos(b * Math.PI / 180)), z: 0 });
+const SHAPES = ["everywhere", "speaker", "horn", "custom"];
+
+/** A custom shape's four numbers from a prompt: inner and outer angles, the level outside, the low-pass outside (Hz). */
+function askCone(name, cone) {
+  const was = cone ? `${cone.inner} ${cone.outer} ${cone.outerGain} ${cone.outerCutoff}` : "90 220 0.3 3000";
+  const typed = prompt(`${name}'s shape: the inner angle (full level), the outer angle (degrees, up to 360), the level outside it ` +
+    `(0 to 1) and the low-pass outside it (Hz; 20000 for none)`, was)?.trim();
+  if (!typed) return null;
+  const [inner, outer, outerGain, outerCutoff] = typed.split(/[\s,]+/).map(Number);
+  if (![inner, outer, outerGain, outerCutoff].every(Number.isFinite)) { alert("That needs four numbers."); return null; }
+  return { inner, outer, outerGain, outerCutoff };
+}
+
 // ---------------------------------------------------------------------------------------------- the list
 
 function render() {
   if (!tab.sources || !tab.details) return;
   const table = $("sources"), focused = table.contains(document.activeElement) ? document.activeElement : null;
-  if (focused?.matches("input[type=number]")) return; // don't fight someone typing
-  setHtml(table.tBodies[0], tab.sources.map(row).join("") || `<tr><td colspan="6" class="hint">No sources in this room.</td></tr>`);
+  if (focused?.matches("input[type=number], select")) return; // don't fight someone typing or choosing
+  setHtml(table.tBodies[0], tab.sources.map(row).join("") || `<tr><td colspan="7" class="hint">No sources in this room.</td></tr>`);
   if (focused && !focused.isConnected) table.querySelector(`[data-focus="${CSS.escape(focused.dataset.focus)}"]`)?.focus();
 }
 
@@ -126,10 +144,20 @@ function row(s) {
         s.owner ? `<div class="hint">Belongs to <span class="id">${escapeHtml(s.owner)}</span>, which may change it again.</div>` : ""}</td>
       <td><span class="badge ${look}">${escapeHtml(text)}</span>${at}</td>
       <td>${place(s.position, "position")}${s.rightPosition ? place(s.rightPosition, "rightPosition") : ""}</td>
+      <td>${sound(s, name)}</td>
       <td><input class="gain" type="number" min="0" max="4" step="0.1" value="${s.volume}" data-was="${s.volume}" data-volume data-focus="${s.id}volume" aria-label="Volume of ${name}" title="1 = as recorded"></td>
       <td><input type="checkbox" data-loop data-focus="${s.id}loop" aria-label="Loop ${name}"${s.loop ? " checked" : ""}></td>
       <td>${button("play", s.playing && s.status !== "ended" ? "Pause" : "Play")} ${button("restart", "Restart")} ${button("stereo", s.rightPosition ? "Mono" : "Stereo")} ${button("remove", "Remove", "danger")}</td>
     </tr>`;
+}
+
+/** The shape, the facing (unless it sounds the same all round) and the range. */
+function sound(s, name) {
+  const options = SHAPES.map(k => `<option${k === s.shape ? " selected" : ""}>${k}</option>`).join("");
+  const cone = s.shape === "custom" && s.cone ? ` <button class="small" type="button" data-act="cone" data-focus="${s.id}cone" aria-label="Change the shape of ${name}">${s.cone.inner}°/${s.cone.outer}°</button>` : "";
+  const turned = s.shape === "everywhere" ? "" : `<div class="place"><input type="number" min="0" max="360" step="any" value="${bearing(s.direction)}" data-was="${bearing(s.direction)}" data-facing data-focus="${s.id}facing" aria-label="${name} faces (compass bearing)" title="Facing: 0 north, 90 east, 180 south, 270 west${s.direction?.z ? "; it also points up or down, which this would end" : ""}"> <span class="hint">°</span></div>`;
+  return `<div class="place"><select data-shape data-focus="${s.id}shape" aria-label="Shape of ${name}">${options}</select>${cone}</div>${turned}` +
+    `<div class="place"><input type="number" min="1" max="100000" step="any" value="${s.range ?? ""}" data-was="${s.range ?? ""}" placeholder="room's" data-range data-focus="${s.id}range" aria-label="Range of ${name} in metres (empty: the room's)"> <span class="hint">m</span></div>`;
 }
 
 async function send(method, path, body) {
@@ -154,6 +182,7 @@ $("sources").onclick = event => {
     }
     case "stereo": // the right side starts 4 m to the east
       send("PATCH", path, s.rightPosition ? { stereo: false } : { rightPosition: { ...s.position, x: s.position.x + 4 } }); break;
+    case "cone": { const cone = askCone(s.name, s.cone); if (cone) send("PATCH", path, { cone }); break; }
     case "remove": if (confirm(`Remove ${s.name} from the room?`)) send("DELETE", path); break;
   }
 };
@@ -161,6 +190,18 @@ $("sources").onclick = event => {
 $("sources").onchange = event => {
   const input = event.target, path = `/${input.closest("tr").dataset.source}`;
   if (input.matches("[data-loop]")) send("PATCH", path, { loop: input.checked });
+  else if (input.matches("[data-shape]")) {
+    const s = tab.sources.find(x => x.id === input.closest("tr").dataset.source);
+    if (input.value !== "custom") { send("PATCH", path, { shape: input.value }); return; }
+    const cone = askCone(s.name, s.cone);
+    if (cone) send("PATCH", path, { cone }); else render();
+  } else if (input.matches("[data-facing]")) {
+    if (input.value === "" || !input.reportValidity()) { input.value = input.dataset.was; return; }
+    send("PATCH", path, { direction: facing(Number(input.value)) });
+  } else if (input.matches("[data-range]")) {
+    if (!input.reportValidity()) { input.value = input.dataset.was; return; }
+    send("PATCH", path, { range: input.value === "" ? 0 : Number(input.value) });
+  }
   else if (input.matches("[data-volume]")) {
     if (input.value === "" || !input.reportValidity()) { input.value = input.dataset.was; return; }
     send("PATCH", path, { volume: Number(input.value) });
@@ -208,6 +249,7 @@ $("sourceAt").onchange = () => {
   if (person?.position) fill($("sourcePlace"), shown(person.position));
   $("sourceAt").value = "";
 };
+$("sourceShape").onchange = () => { $("sourceFacingField").hidden = $("sourceShape").value === "everywhere"; };
 $("sourceStereo").onchange = () => {
   const on = $("sourceStereo").checked, left = read($("sourcePlace"));
   $("sourceRightField").hidden = !on;
@@ -221,6 +263,8 @@ $("sourceForm").onsubmit = async event => {
     name: $("sourceName").value, position: stored(left),
     url: webChosen() ? $("sourceUrl").value.trim() : `file:${$("sourceFile").value}`,
     rightPosition: right && stored(right), volume: Number($("sourceVolume").value), loop: $("sourceLoop").checked,
+    shape: $("sourceShape").value, range: $("sourceRange").value === "" ? null : Number($("sourceRange").value),
+    direction: $("sourceShape").value === "everywhere" ? null : facing(Number($("sourceFacing").value)),
   });
   if (!added) return;
   $("sourceName").value = "";

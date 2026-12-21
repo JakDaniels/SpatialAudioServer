@@ -136,9 +136,9 @@ in the admin pages, or through the API.
 | Request, after `/api/rooms/{id}` | |
 |---|---|
 | `GET /sources`, `GET /sources/{sourceId}` | what there is, and the `status` of each |
-| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true), `owner` (any text of yours) and `rightPosition` (stereo, below) are not |
-| `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning, `"stereo":false` takes `rightPosition` away |
-| `POST /sources/positions` | move several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}`, with `position`, `rightPosition` or both for each |
+| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true), `owner` (any text of yours), `rightPosition` (stereo, below), `shape`, `cone`, `direction` and `range` (below) are not |
+| `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning, `"stereo":false` takes `rightPosition` away, `"range":0` goes back to the room's |
+| `POST /sources/positions` | move or turn several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}`, with any of `position`, `rightPosition` and `direction` for each |
 | `DELETE /sources/{sourceId}` | remove |
 
 - **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. For a loop, use any but MP3:
@@ -154,7 +154,17 @@ in the admin pages, or through the API.
 - **`status`** is `waiting` (nobody is in the room), `starting`, `playing`, `paused`, `ended`, `fileNotFound`, `failed`
   (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
   turned off); for web streams also `buffering`, `reconnecting` and `refused` (below). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
-- Sources are heard the same in every direction, fade with distance as voices do, and do not count as people.
+- **Shape, direction and range:** by default a source sounds the same all round (`"shape":"everywhere"`) and fades
+  with distance as voices do. `"shape":"speaker"` is quieter and duller behind (a loudspeaker), `"horn"` a narrow beam.
+  A `cone` makes a shape of your own (`custom`): `{"inner":90,"outer":220,"outerGain":0.3,"outerCutoff":3000}` is full
+  level within 90° of where it faces, 0.3 of it with a 3 kHz low-pass beyond 220°, blended between (`outerCutoff`
+  20000: no low-pass). `direction` is the way it faces, a vector in the room's axes (x east, y north, z up; any length;
+  the default faces east). `range` is how far it carries in metres: the room's distance curve stretched to that
+  length, so a short range dies away sooner and a long one carries further with the same shape of fade; without one
+  it is the room's. The source's details give `shape`, `cone` (the shape's numbers, also for the named ones),
+  `direction` and `range`. Shapes and range need acousticmultimixer 0.5.0 or later: with an older plugin they are
+  kept but not heard, and the log says so once.
+- Sources do not count as people, and are never cut by the silence gate.
 
 ### Web streams
 

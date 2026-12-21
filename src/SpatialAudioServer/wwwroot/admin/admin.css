@@ -279,6 +279,7 @@ button.small { padding: .2rem .5rem; font-size: .82rem; }
 #map .source .hit { fill: transparent; }
 #map .source .mark { fill: var(--series-2); stroke: var(--card); stroke-width: 2; }
 #map .source.quiet .mark { fill: var(--card); stroke: var(--series-2); }
+#map .source .face { stroke: var(--series-2); stroke-width: 2; stroke-linecap: round; }
 #map .source .join { stroke: var(--series-2); stroke-width: 2; stroke-dasharray: 4 4; }
 #map .source text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
 #map .source text.side { font-size: 11px; fill: var(--muted); }

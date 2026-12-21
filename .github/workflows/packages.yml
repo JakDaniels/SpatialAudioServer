@@ -191,8 +191,8 @@ jobs:
       GSTREAMER_VERSION: 1.28.8
       GSTREAMER_SHA256: e4c41ee6ee9c6c32a45d198463ec08d79bac3bd5fa58adc93d13fe4a08abc9d9
       # The acousticmultimixer plugin (the acoustic engine), built against that GStreamer; as ci.yml installs it.
-      ACOUSTICMULTIMIXER_VERSION: '0.4.0'
-      ACOUSTICMULTIMIXER_ZIP_SHA256: 3ac5476bbc6f95737d44a65659d45bac056b2beec70951d2412e34d04d626cb4
+      ACOUSTICMULTIMIXER_VERSION: '0.5.0'
+      ACOUSTICMULTIMIXER_ZIP_SHA256: dd1e3355d221b0097d6281a964e59fbdb9bba7b651a886f3a7d9c4d7499cfa22
       PEFILE_VERSION: '2024.8.26'
     defaults:
       run:
