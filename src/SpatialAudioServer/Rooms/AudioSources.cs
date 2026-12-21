@@ -31,6 +31,12 @@ public sealed record AudioSourceSnapshot(
     /// <summary>Metres to silence: the room's distance curve stretched to it. Null: the room's own.</summary>
     public double? Range { get; init; }
 
+    /// <summary>
+    /// Stereo: degrees each side is turned towards the middle about the vertical (left clockwise, right anticlockwise
+    /// seen from above); negative turns them outwards. 0: both face <see cref="Direction"/>.
+    /// </summary>
+    public double ToeIn { get; init; }
+
     /// <summary>Where it has got to.</summary>
     [JsonIgnore]
     public PlayClock Clock { get; init; } = new(TimeSpan.Zero, CreatedAt, 0);
@@ -104,7 +110,7 @@ public static class SourceShapes
 public sealed record AudioSourceDetails(
     Guid Id, Guid RoomId, string Name, string Url, Vec3 Position, double Volume, bool Loop, bool Playing, string? Owner,
     DateTimeOffset CreatedAt, AudioSourceStatus Status, double? PositionSeconds, double? DurationSeconds, Vec3? RightPosition = null,
-    Vec3? Direction = null, string Shape = SourceShapes.Everywhere, SourceCone? Cone = null, double? Range = null);
+    Vec3? Direction = null, string Shape = SourceShapes.Everywhere, SourceCone? Cone = null, double? Range = null, double ToeIn = 0);
 
 /// <summary>What the media layer knows of a source: null status while the room's media is not running.</summary>
 public sealed record AudioSourceState(AudioSourceStatus? Status, TimeSpan? Duration);
@@ -116,16 +122,18 @@ public sealed record SourceChoices(bool Enabled, string Folder, IReadOnlyList<st
 
 /// <param name="Shape">everywhere, speaker, horn, or custom (with <paramref name="Cone"/>; a cone alone means custom).</param>
 /// <param name="Range">Metres to silence; 0: the room's own.</param>
+/// <param name="ToeIn">Stereo: degrees each side turns towards the middle (-90 to 90).</param>
 public sealed record AddSourceCommand(
     string? Name, string? Url, Vec3? Position, double? Volume = null, bool? Loop = null, bool? Playing = null, string? Owner = null,
-    Vec3? RightPosition = null, Vec3? Direction = null, string? Shape = null, SourceCone? Cone = null, double? Range = null);
+    Vec3? RightPosition = null, Vec3? Direction = null, string? Shape = null, SourceCone? Cone = null, double? Range = null,
+    double? ToeIn = null);
 
 /// <param name="Stereo">False: back to mono, without a right position.</param>
 /// <param name="Restart">True: play from the beginning (also after the end, or to try a failed file again).</param>
 public sealed record UpdateSourceCommand(
     string? Name = null, string? Url = null, Vec3? Position = null, double? Volume = null, bool? Loop = null, bool? Playing = null,
     bool? Restart = null, string? Owner = null, Vec3? RightPosition = null, bool? Stereo = null, Vec3? Direction = null,
-    string? Shape = null, SourceCone? Cone = null, double? Range = null);
+    string? Shape = null, SourceCone? Cone = null, double? Range = null, double? ToeIn = null);
 
 /// <summary>Either place, or both, and which way it faces.</summary>
 public sealed record SourceMove(Guid Id, Vec3? Position = null, Vec3? RightPosition = null, Vec3? Direction = null);

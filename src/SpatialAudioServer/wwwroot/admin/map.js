@@ -364,14 +364,22 @@ function drawSources(sources, region, px, py) {
   return sources.map(s => {
     const sides = [s.position, s.rightPosition].filter(p => p && inside(region, p)).map(p => [px(p.x), py(p.y)]);
     if (!sides.length) return "";
-    // The way it faces, unless it sounds the same all round (null: east); straight up or down shows no line.
-    const d = s.direction ?? { x: 1, y: 0 }, p0 = s.position, ex = px(p0.x + d.x) - px(p0.x), ey = py(p0.y + d.y) - py(p0.y);
-    const length = Math.hypot(ex, ey), face = s.shape === "everywhere" || length < 1e-6 ? null : [ex * 20 / length, ey * 20 / length];
+    // The way each side faces, unless it sounds the same all round (null: east; stereo sides turned in by toeIn);
+    // straight up or down shows no line.
+    const facing = side => {
+      const d = s.direction ?? { x: 1, y: 0 }, turn = s.rightPosition ? (side ? 1 : -1) * (s.toeIn ?? 0) * Math.PI / 180 : 0;
+      const dx = d.x * Math.cos(turn) - d.y * Math.sin(turn), dy = d.x * Math.sin(turn) + d.y * Math.cos(turn), p0 = s.position;
+      const ex = px(p0.x + dx) - px(p0.x), ey = py(p0.y + dy) - py(p0.y), length = Math.hypot(ex, ey);
+      return s.shape === "everywhere" || length < 1e-6 ? null : [ex * 20 / length, ey * 20 / length];
+    };
     const name = sourceLabel(s), [[x, y]] = sides;
     return `<g class="source ${s.status === "playing" ? "" : " quiet"}${s.id === map.source ? " selected" : ""}" data-source="${s.id}" role="button" tabindex="0"
       aria-pressed="${s.id === map.source}" aria-label="Audio source ${escapeHtml(s.name)}, ${escapeHtml(statusText(s))}">
       ${sides.length === 2 ? `<path class="join" d="M${sides[0]}L${sides[1]}"/>` : ""}
-      ${face ? sides.map(([sx, sy]) => `<path class="face" d="M${sx} ${sy}l${face[0].toFixed(1)} ${face[1].toFixed(1)}"/>`).join("") : ""}
+      ${sides.map(([sx, sy], i) => {
+        const face = facing(sides.length === 2 ? i : s.rightPosition && !inside(region, s.position) ? 1 : 0);
+        return face ? `<path class="face" d="M${sx} ${sy}l${face[0].toFixed(1)} ${face[1].toFixed(1)}"/>` : "";
+      }).join("")}
       ${sides.map(([sx, sy], i) => `<circle class="hit" cx="${sx}" cy="${sy}" r="14"/><path class="mark" d="M${sx} ${sy - 9}l9 9l-9 9l-9 -9Z"/>${
         s.rightPosition ? `<text class="side" x="${sx}" y="${sy + 21}" text-anchor="middle">${sides.length === 2 && i || !inside(region, s.position) ? "R" : "L"}</text>` : ""}`).join("")}
       <text x="${x + 13}" y="${y + 4}">${escapeHtml(name)}</text></g>`;

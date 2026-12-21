@@ -134,6 +134,34 @@ public sealed class AudioSourceMediaTests : MediaTestBase
     }
 
     [SkippableFact]
+    public async System.Threading.Tasks.Task Toe_in_turns_a_stereo_sources_sides_towards_the_middle()
+    {
+        var room = await CreateRoomAsync(spatial: true);
+        MakeFile("tone.wav");
+        var listener = await JoinAsync(room.Id, 0, talking: false, position: new Vec3(0, 0, 0), orientation: new Quat(0, 0, 0, 1));
+        // Facing west, towards the listener, 5 m away, the sides 3 m either side: each sees the listener 31° off its axis.
+        // Left of west is south. A narrow cone, so turning in (to 1° off) is louder and turning out (61° off) quieter.
+        var source = await AddAsync(room.Id, new
+        {
+            name = "pair", url = "file:tone.wav", loop = true, position = new Vec3(5, -3, 0), rightPosition = new Vec3(5, 3, 0),
+            direction = new Vec3(-1, 0, 0), cone = new SourceCone(20, 90, 0.1, 20000),
+        });
+        async System.Threading.Tasks.Task<double> Heard(double toeIn)
+        {
+            await ChangeAsync(source, new { toeIn });
+            await System.Threading.Tasks.Task.Delay(500);
+            await SettleAndMeasureAsync([listener], _ => [Tone]);
+            var level = listener.Meter.Levels()[Tone];
+            return level.Left + level.Right;
+        }
+        var straight = await Heard(0);
+        var turnedIn = await Heard(30);
+        var turnedOut = await Heard(-30);
+        Assert.True(turnedIn > straight * 1.15, $"in {turnedIn}, straight {straight}");
+        Assert.True(straight > turnedOut * 1.15, $"straight {straight}, out {turnedOut}");
+    }
+
+    [SkippableFact]
     public async System.Threading.Tasks.Task A_stereo_files_sides_are_heard_each_from_their_own_place()
     {
         var room = await CreateRoomAsync(spatial: true);

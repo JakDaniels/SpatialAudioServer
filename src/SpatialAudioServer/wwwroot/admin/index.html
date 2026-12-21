@@ -222,6 +222,7 @@
               <label class="check"><input type="checkbox" id="sourceStereo"> Stereo, with the right side somewhere else</label>
               <div class="field-like" id="sourceRightField" hidden>Right side
                 <span class="place" id="sourceRight"><input type="number" step="any" aria-label="Right side: east"><input type="number" step="any" aria-label="Right side: north"><input type="number" step="any" aria-label="Right side: height"></span>
+                <label>Toe-in (°) <input id="sourceToeIn" type="number" min="-90" max="90" step="any" value="0" title="Degrees each side turns towards the middle (negative: outwards); heard with a shape other than everywhere"></label>
               </div>
               <label>Shape <select id="sourceShape">
                 <option value="everywhere">everywhere: the same all round</option><option value="speaker">speaker: quieter and duller behind</option>

@@ -206,6 +206,10 @@ internal static class Migrations
         ALTER TABLE room_sources ADD COLUMN cone_outer_cutoff REAL;
         ALTER TABLE room_sources ADD COLUMN range_m REAL;
         """,
+        // 18: a stereo source's sides turned towards the middle (degrees).
+        """
+        ALTER TABLE room_sources ADD COLUMN toe_in REAL NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

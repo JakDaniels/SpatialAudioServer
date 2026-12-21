@@ -45,7 +45,7 @@ public sealed partial class RoomManager
             .Position("rightPosition", command.RightPosition)
             .Range("volume", command.Volume, 0, MaxSourceVolume)
             .Optional("owner", command.Owner, Validation.MaxExternalIdLength)
-            .SourceShape(command.Direction, command.Shape, command.Cone, command.Range)
+            .SourceShape(command.Direction, command.Shape, command.Cone, command.Range, command.ToeIn)
             .Check("cone", ShapeOf(command.Shape, command.Cone, SourceShapes.Everywhere) != SourceShapes.Custom || command.Cone is not null,
                 "is needed for the custom shape")
             .ThrowIfInvalid();
@@ -78,6 +78,7 @@ public sealed partial class RoomManager
                 Shape = ShapeOf(command.Shape, command.Cone, SourceShapes.Everywhere),
                 Cone = ShapeOf(command.Shape, command.Cone, SourceShapes.Everywhere) == SourceShapes.Custom ? command.Cone : null,
                 Range = command.Range is > 0 ? command.Range : null,
+                ToeIn = command.ToeIn ?? 0,
             };
             sources.Save(source);
             room.Sources[source.Id] = source;
@@ -98,7 +99,7 @@ public sealed partial class RoomManager
             .Position("rightPosition", command.RightPosition)
             .Range("volume", command.Volume, 0, MaxSourceVolume)
             .Optional("owner", command.Owner, Validation.MaxExternalIdLength)
-            .SourceShape(command.Direction, command.Shape, command.Cone, command.Range)
+            .SourceShape(command.Direction, command.Shape, command.Cone, command.Range, command.ToeIn)
             .ThrowIfInvalid();
         var states = media.SourceStates(roomId);
         IReadOnlyList<AudioSourceSnapshot> all;
@@ -128,6 +129,7 @@ public sealed partial class RoomManager
                 Shape = ShapeOf(command.Shape, command.Cone, was.Shape),
                 Cone = ShapeOf(command.Shape, command.Cone, was.Shape) == SourceShapes.Custom ? command.Cone ?? was.Cone : null,
                 Range = command.Range is { } range ? range > 0 ? range : null : was.Range,
+                ToeIn = command.ToeIn ?? was.ToeIn,
             };
             new Validation().Check("cone", source.Shape != SourceShapes.Custom || source.Cone is not null, "is needed for the custom shape")
                 .ThrowIfInvalid();
@@ -179,7 +181,7 @@ public sealed partial class RoomManager
                     "or rightPosition or direction is required")
                 .Position($"sources[{i}].position", moves[i].Position)
                 .Position($"sources[{i}].rightPosition", moves[i].RightPosition)
-                .SourceShape(moves[i].Direction, null, null, null, $"sources[{i}].");
+                .SourceShape(moves[i].Direction, null, null, null, prefix: $"sources[{i}].");
         }
         validation.ThrowIfInvalid();
         var unknown = new List<Guid>();
@@ -346,7 +348,7 @@ public sealed partial class RoomManager
         return new AudioSourceDetails(s.Id, s.RoomId, s.Name, s.Url, s.Position, s.Volume, s.Loop, s.Playing, s.Owner, s.CreatedAt, status,
             stream || state?.Duration is null && s.Loop ? null : Math.Round(position.TotalSeconds, 2),
             state?.Duration is { } d ? Math.Round(d.TotalSeconds, 2) : null, s.RightPosition,
-            s.Direction, s.Shape, SourceShapes.ConeOf(s), s.Range);
+            s.Direction, s.Shape, SourceShapes.ConeOf(s), s.Range, s.ToeIn);
     }
 
     /// <summary>The shape asked for: a cone alone means custom; neither keeps what it was.</summary>

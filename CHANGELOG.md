@@ -8,7 +8,7 @@ What changed in each release: the same text as its release notes.
 - Server: audio files can be played into a spatial room from a place in it (rain, a fountain, music), once or as a loop, in mono from one place or in stereo with a place for each side, from the new Sources tab on the room's admin page or with `POST /api/rooms/{id}/sources`. Put WAV, Ogg, FLAC or MP3 files in the server's media folder. Only rooms with the `acoustic` engine play them. They are on the room's map too, and can be moved there. In-world, scripts can control them with the next os-webrtc-sas module. See "Playing files into a room" in `docs/configuration.md`.
 - Server: audio sources can play web streams (http, https, and .m3u/.pls playlists), joined live and reconnected when they stop; private and local addresses are refused unless allowed (`Media:Sources:AllowedHosts`), checked against the address actually connected to. A source's file or address can be changed in its row on the Sources tab (Change).
 - Server: the admin pages no longer show people who are not connected yet as talking.
-- Server: audio sources can face a way and have a shape (`everywhere`, `speaker`, `horn` or a cone of your own) and a range of their own, set in the API and the admin pages (needs acousticmultimixer 0.5.0); sources are no longer cut by the silence gate in quiet passages.
+- Server: audio sources can face a way and have a shape (`everywhere`, `speaker`, `horn` or a cone of your own) and a range of their own, and a stereo source's two sides can be turned in towards the middle (`toeIn`), set in the API and the admin pages (needs acousticmultimixer 0.5.0); sources are no longer cut by the silence gate in quiet passages.
 
 ## 0.9.2 (2026-12-20)
 

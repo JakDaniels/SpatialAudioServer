@@ -157,6 +157,7 @@ function sound(s, name) {
   const cone = s.shape === "custom" && s.cone ? ` <button class="small" type="button" data-act="cone" data-focus="${s.id}cone" aria-label="Change the shape of ${name}">${s.cone.inner}°/${s.cone.outer}°</button>` : "";
   const turned = s.shape === "everywhere" ? "" : `<div class="place"><input type="number" min="0" max="360" step="any" value="${bearing(s.direction)}" data-was="${bearing(s.direction)}" data-facing data-focus="${s.id}facing" aria-label="${name} faces (compass bearing)" title="Facing: 0 north, 90 east, 180 south, 270 west${s.direction?.z ? "; it also points up or down, which this would end" : ""}"> <span class="hint">°</span></div>`;
   return `<div class="place"><select data-shape data-focus="${s.id}shape" aria-label="Shape of ${name}">${options}</select>${cone}</div>${turned}` +
+    (s.rightPosition ? `<div class="place"><input type="number" min="-90" max="90" step="any" value="${s.toeIn ?? 0}" data-was="${s.toeIn ?? 0}" data-toe data-focus="${s.id}toe" aria-label="Toe-in of ${name} in degrees" title="Stereo: degrees each side turns towards the middle (negative: outwards)"> <span class="hint">° in</span></div>` : "") +
     `<div class="place"><input type="number" min="1" max="100000" step="any" value="${s.range ?? ""}" data-was="${s.range ?? ""}" placeholder="room's" data-range data-focus="${s.id}range" aria-label="Range of ${name} in metres (empty: the room's)"> <span class="hint">m</span></div>`;
 }
 
@@ -198,6 +199,9 @@ $("sources").onchange = event => {
   } else if (input.matches("[data-facing]")) {
     if (input.value === "" || !input.reportValidity()) { input.value = input.dataset.was; return; }
     send("PATCH", path, { direction: facing(Number(input.value)) });
+  } else if (input.matches("[data-toe]")) {
+    if (input.value === "" || !input.reportValidity()) { input.value = input.dataset.was; return; }
+    send("PATCH", path, { toeIn: Number(input.value) });
   } else if (input.matches("[data-range]")) {
     if (!input.reportValidity()) { input.value = input.dataset.was; return; }
     send("PATCH", path, { range: input.value === "" ? 0 : Number(input.value) });
@@ -263,6 +267,7 @@ $("sourceForm").onsubmit = async event => {
     name: $("sourceName").value, position: stored(left),
     url: webChosen() ? $("sourceUrl").value.trim() : `file:${$("sourceFile").value}`,
     rightPosition: right && stored(right), volume: Number($("sourceVolume").value), loop: $("sourceLoop").checked,
+    toeIn: right ? Number($("sourceToeIn").value || 0) : undefined,
     shape: $("sourceShape").value, range: $("sourceRange").value === "" ? null : Number($("sourceRange").value),
     direction: $("sourceShape").value === "everywhere" ? null : facing(Number($("sourceFacing").value)),
   });

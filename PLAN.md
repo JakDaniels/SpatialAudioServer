@@ -222,7 +222,9 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
     them. The API takes the facing as **a vector** in room axes (x east, y north, z up; decided 2026-12-21), so scripts
     use `llRot2Fwd`; none means east. In-world a source faces the prim's local +X and turns with it, also with a fixed
     place, unless a script gives a direction (owner word `aimed`). Both sides of a
-    stereo source face the same way. Reflections and reverb get the input's level averaged over all directions, so a
+    stereo source face the same way unless `toeIn` turns them towards the middle about the vertical (decided
+    2026-12-21 over a second direction for the right side: one number covers angled loudspeakers, symmetric as they
+    nearly always are, and turns with the prim). Reflections and reverb get the input's level averaged over all directions, so a
     speaker facing away is still heard through the room.
   - *Range:* **one number**, metres to silence, which stretches the room's distance curve (its shape kept); volume
     stays separate (louder at every distance). The mixer's three values (`reference-distance`, `rolloff`, `max-range`)

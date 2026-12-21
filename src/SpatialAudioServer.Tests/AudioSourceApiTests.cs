@@ -115,12 +115,13 @@ public sealed class AudioSourceApiTests : IDisposable
         {
             roomId = (await RoomAsync(api)).Id;
             var made = await (await api.PostAsJsonAsync($"/api/rooms/{roomId}/sources",
-                new { name = "stage", url = "file:rain.ogg", position = new Vec3(1, 2, 3), direction = new Vec3(0, 1, 0), shape = "speaker", range = 120 }))
+                new { name = "stage", url = "file:rain.ogg", position = new Vec3(1, 2, 3), direction = new Vec3(0, 1, 0), shape = "speaker", range = 120, toeIn = 15 }))
                 .Read<AudioSourceDetails>();
             sourceId = made.Id;
             Assert.Equal("speaker", made.Shape);
             Assert.Equal(new SourceCone(90, 220, 0.3, 3000), made.Cone); // the shape's values, shown
             Assert.Equal(120, made.Range);
+            Assert.Equal(15, made.ToeIn);
             var path = $"/api/rooms/{roomId}/sources/{sourceId}";
 
             // A cone alone makes it custom; then turned with a move, and back to the room's range.
@@ -137,6 +138,7 @@ public sealed class AudioSourceApiTests : IDisposable
                 new { shape = "speaker", cone = new SourceCone(60, 180, 0.2, 2500) },
                 new { direction = new Vec3(0, 0, 0) },
                 new { range = -5 },
+                new { toeIn = 120 },
                 new { cone = new SourceCone(60, 180, 2, 2500) },
             })
             {
@@ -153,6 +155,7 @@ public sealed class AudioSourceApiTests : IDisposable
             Assert.Equal("custom", source.Shape);
             Assert.Equal(new SourceCone(60, 180, 0.2, 2500), source.Cone);
             Assert.Null(source.Range);
+            Assert.Equal(15, source.ToeIn); // kept by the patches that did not name it
             var back = await (await api.PatchAsJsonAsync($"/api/rooms/{roomId}/sources/{sourceId}", new { shape = "everywhere" }))
                 .Read<AudioSourceDetails>();
             Assert.Equal(new SourceCone(360, 360, 0, 20000), back.Cone);

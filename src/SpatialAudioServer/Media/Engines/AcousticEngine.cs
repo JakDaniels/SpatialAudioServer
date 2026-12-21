@@ -459,9 +459,12 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
             reference = roomReference * range / roomMax;
             maxRange = range;
         }
-        var wanted = new ShapeSettings(yaw, pitch, cone, reference, maxRange);
-        foreach (var output in input.Outputs)
+        for (var i = 0; i < input.Outputs.Count; i++)
         {
+            // Stereo toe-in: the left side (to the left of the way it faces) turns right, towards the middle; the right turns left.
+            var output = input.Outputs[i];
+            var turn = input.Outputs.Count == 2 ? (i == 0 ? -source.ToeIn : source.ToeIn) : 0;
+            var wanted = new ShapeSettings(yaw + turn, pitch, cone, reference, maxRange);
             if (output.Shape == wanted)
             {
                 continue;
@@ -471,7 +474,7 @@ internal sealed class AcousticEngine : IMixEngine, ISourceInputs
             {
                 pad.SetProperty("silence-threshold", -150.0);
             }
-            pad.SetProperty("yaw", yaw);
+            pad.SetProperty("yaw", wanted.Yaw);
             pad.SetProperty("pitch", pitch);
             pad.SetProperty("cone-inner", cone.Inner);
             pad.SetProperty("cone-outer", cone.Outer);

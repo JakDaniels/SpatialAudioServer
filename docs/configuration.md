@@ -136,7 +136,7 @@ in the admin pages, or through the API.
 | Request, after `/api/rooms/{id}` | |
 |---|---|
 | `GET /sources`, `GET /sources/{sourceId}` | what there is, and the `status` of each |
-| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true), `owner` (any text of yours), `rightPosition` (stereo, below), `shape`, `cone`, `direction` and `range` (below) are not |
+| `POST /sources` | add: `name` (one of a kind in the room), `url` and `position` are needed; `volume` (0 to 4, 1 = as recorded), `loop` (false), `playing` (true), `owner` (any text of yours), `rightPosition` (stereo, below), `shape`, `cone`, `direction`, `range` and `toeIn` (below) are not |
 | `PATCH /sources/{sourceId}` | change any of those; `"playing":false` pauses, `"restart":true` plays from the beginning, `"stereo":false` takes `rightPosition` away, `"range":0` goes back to the room's |
 | `POST /sources/positions` | move or turn several at once: `{"sources":[{"id":"…","position":{"x":1,"y":2,"z":3}}]}`, with any of `position`, `rightPosition` and `direction` for each |
 | `DELETE /sources/{sourceId}` | remove |
@@ -161,8 +161,10 @@ in the admin pages, or through the API.
   20000: no low-pass). `direction` is the way it faces, a vector in the room's axes (x east, y north, z up; any length;
   the default faces east). `range` is how far it carries in metres: the room's distance curve stretched to that
   length, so a short range dies away sooner and a long one carries further with the same shape of fade; without one
-  it is the room's. The source's details give `shape`, `cone` (the shape's numbers, also for the named ones),
-  `direction` and `range`. Shapes and range need acousticmultimixer 0.5.0 or later: with an older plugin they are
+  it is the room's. For a stereo source, `toeIn` turns each side that many degrees towards the middle about the
+  vertical (−90 to 90; negative turns them outwards; 0, the default, faces both the same way), like a pair of
+  loudspeakers angled at the listener. The source's details give `shape`, `cone` (the shape's numbers, also for the
+  named ones), `direction`, `range` and `toeIn`. Shapes and range need acousticmultimixer 0.5.0 or later: with an older plugin they are
   kept but not heard, and the log says so once.
 - Sources do not count as people, and are never cut by the silence gate.
 
