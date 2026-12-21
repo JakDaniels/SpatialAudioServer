@@ -142,7 +142,8 @@ in the admin pages, or through the API.
 | `DELETE /sources/{sourceId}` | remove |
 
 - **Formats:** WAV, FLAC, Ogg (Vorbis or Opus) and MP3. For a loop, use any but MP3:
-  MP3 files have a few hundredths of a second of silence at their ends. The Linux packages bring all of these (and AAC,
+  MP3 files have a few hundredths of a second of silence at their ends, and on GStreamer 1.24 (Ubuntu 24.04) FLAC
+  loses about 40 ms each time round (#64): there, loop WAV or Ogg. The Linux packages bring all of these (and AAC,
   for web streams) through the GStreamer packages they depend on; the Windows installer brings all but AAC. Sources
   need GStreamer's `inter` plugin (in plugins-bad): without it the server runs, says so in its log at start-up, and
   plays none.
