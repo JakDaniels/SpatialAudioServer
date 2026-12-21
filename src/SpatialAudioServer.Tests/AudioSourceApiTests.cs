@@ -159,6 +159,9 @@ public sealed class AudioSourceApiTests : IDisposable
             var back = await (await api.PatchAsJsonAsync($"/api/rooms/{roomId}/sources/{sourceId}", new { shape = "everywhere" }))
                 .Read<AudioSourceDetails>();
             Assert.Equal(new SourceCone(360, 360, 0, 20000), back.Cone);
+            var tight = await (await api.PatchAsJsonAsync($"/api/rooms/{roomId}/sources/{sourceId}", new { shape = "tight-speaker" }))
+                .Read<AudioSourceDetails>();
+            Assert.Equal(new SourceCone(60, 160, 0.2, 2500), tight.Cone);
         }
     }
 

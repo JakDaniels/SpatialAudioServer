@@ -155,7 +155,8 @@ in the admin pages, or through the API.
   (the server's log says why) or `notHeard` (the room is not spatial, its engine is not `acoustic`, or sources are
   turned off); for web streams also `buffering`, `reconnecting` and `refused` (below). A file that cannot be played is also in the event log (`source.failed`). After putting a missing or broken file right, send `"restart":true`.
 - **Shape, direction and range:** by default a source sounds the same all round (`"shape":"everywhere"`) and fades
-  with distance as voices do. `"shape":"speaker"` is quieter and duller behind (a loudspeaker), `"horn"` a narrow beam.
+  with distance as voices do. `"shape":"speaker"` is quieter and duller behind (a loudspeaker; its cone is 90/220°, 0.3, 3 kHz),
+  `"tight-speaker"` narrower (60/160°, 0.2, 2.5 kHz), `"horn"` a narrow beam (40/120°, 0.1, 2 kHz).
   A `cone` makes a shape of your own (`custom`): `{"inner":90,"outer":220,"outerGain":0.3,"outerCutoff":3000}` is full
   level within 90° of where it faces, 0.3 of it with a 3 kHz low-pass beyond 220°, blended between (`outerCutoff`
   20000: no low-pass). `direction` is the way it faces, a vector in the room's axes (x east, y north, z up; any length;

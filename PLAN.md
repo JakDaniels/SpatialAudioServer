@@ -218,7 +218,7 @@ other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and l
   gathers `inter`, `mpg123`, `id3demux` but no AAC decoder (adding `libav` would bring ffmpeg's DLLs).
 - **Direction, range and gate (step 4, decided 2026-12-20; needs acousticmultimixer#12):**
   - *Direction:* a cone (full level inside an inner angle, an outer level and a low-pass outside an outer angle), in 3D.
-    Set by **named shapes** (`everywhere`, the default; e.g. `speaker`, `horn`), with the raw values for those who want
+    Set by **named shapes** (`everywhere`, the default; `speaker`, `tight-speaker`, `horn`), with the raw values for those who want
     them. The API takes the facing as **a vector** in room axes (x east, y north, z up; decided 2026-12-21), so scripts
     use `llRot2Fwd`; none means east. In-world a source faces the prim's local +X and turns with it, also with a fixed
     place, unless a script gives a direction (owner word `aimed`). Both sides of a

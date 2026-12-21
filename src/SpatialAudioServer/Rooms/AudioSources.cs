@@ -93,6 +93,8 @@ public static class SourceShapes
         [Everywhere] = new(360, 360, 0, 20000),
         // A loudspeaker cabinet: clear in front, duller and quieter behind.
         ["speaker"] = new(90, 220, 0.3, 3000),
+        // Between the two: a speaker that beams more, as real ones do in the treble.
+        ["tight-speaker"] = new(60, 160, 0.2, 2500),
         // A horn or megaphone: a narrow beam, little behind.
         ["horn"] = new(40, 120, 0.1, 2000),
     };

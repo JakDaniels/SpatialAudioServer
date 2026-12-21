@@ -102,7 +102,7 @@ function read(place) {
 /** A compass bearing (0 north, 90 east) from a direction in room axes (x east, y north); null means east. */
 const bearing = d => d ? round(((Math.atan2(d.x, d.y) * 180 / Math.PI) + 360) % 360) : 90;
 const facing = b => ({ x: round(Math.sin(b * Math.PI / 180)), y: round(Math.cos(b * Math.PI / 180)), z: 0 });
-const SHAPES = ["everywhere", "speaker", "horn", "custom"];
+const SHAPES = ["everywhere", "speaker", "tight-speaker", "horn", "custom"];
 
 /** A custom shape's four numbers from a prompt: inner and outer angles, the level outside, the low-pass outside (Hz). */
 function askCone(name, cone) {
