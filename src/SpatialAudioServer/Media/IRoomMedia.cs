@@ -18,6 +18,9 @@ public interface IRoomMedia
     /// <summary>Raised (on a GStreamer thread) for each text message on a participant's data channel (an SL viewer's SLData).</summary>
     event Action<Guid, Guid, string>? ParticipantData;
 
+    /// <summary>Raised (on the source's own thread) when an audio source cannot be played: room, source, its clock's jump, and what is wrong.</summary>
+    event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed;
+
     void RoomCreated(RoomSnapshot room);
 
     void RoomDeleted(Guid roomId);
@@ -31,6 +34,12 @@ public interface IRoomMedia
 
     /// <summary>Mute, gain, position or orientation changed.</summary>
     void ParticipantUpdated(ParticipantSnapshot participant);
+
+    /// <summary>The room's audio sources, all of them, after any change; a list with a lower revision than one before is out of date.</summary>
+    void SourcesChanged(Guid roomId, IReadOnlyList<AudioSourceSnapshot> sources, long revision);
+
+    /// <summary>What is known of the room's sources, by id. Does not block.</summary>
+    IReadOnlyDictionary<Guid, AudioSourceState> SourceStates(Guid roomId);
 
     /// <summary>The integration reports these viewer keys gone from the room: SL viewers drop them from their lists.</summary>
     void ViewerKeysGone(Guid roomId, IReadOnlyList<string> keys);
@@ -93,6 +102,12 @@ public sealed class NullRoomMedia : IRoomMedia
         remove { }
     }
 
+    public event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed
+    {
+        add { }
+        remove { }
+    }
+
     public void RoomCreated(RoomSnapshot room)
     {
     }
@@ -116,6 +131,12 @@ public sealed class NullRoomMedia : IRoomMedia
     public void ParticipantUpdated(ParticipantSnapshot participant)
     {
     }
+
+    public void SourcesChanged(Guid roomId, IReadOnlyList<AudioSourceSnapshot> sources, long revision)
+    {
+    }
+
+    public IReadOnlyDictionary<Guid, AudioSourceState> SourceStates(Guid roomId) => new Dictionary<Guid, AudioSourceState>();
 
     public void ViewerKeysGone(Guid roomId, IReadOnlyList<string> keys)
     {

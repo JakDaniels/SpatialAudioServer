@@ -34,8 +34,10 @@ PLUGINS = [
     "rtp", "rtpmanager", "level", "interleave",
     # bad, and libnice
     "webrtc", "dtls", "srtp", "sctp", "audiomixmatrix", "nice",
+    # what audio sources (files played into rooms) need besides: MP3, and the way from their pipeline to the room's
+    "inter", "mpg123", "id3demux",
 ]
-OPTIONAL_PLUGINS = {"vorbis", "flac", "audioparsers"}  # file formats for the load tool: nice to have
+OPTIONAL_PLUGINS = {"vorbis", "flac", "audioparsers", "inter", "mpg123", "id3demux"}  # file formats and audio sources: nice to have
 
 # The Microsoft C++ runtime may be taken from System32 when GStreamer's bin lacks it (app-local deployment of these
 # redistributable files is allowed); every other DLL outside GStreamer's bin must be part of Windows itself.

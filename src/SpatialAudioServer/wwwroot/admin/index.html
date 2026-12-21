@@ -131,6 +131,7 @@
         <div class="tabs" id="roomTabs" role="tablist" aria-label="Room">
           <a role="tab" id="tab-participants" aria-controls="panel-participants">Participants</a>
           <a role="tab" id="tab-map" aria-controls="panel-map">Map</a>
+          <a role="tab" id="tab-sources" aria-controls="panel-sources" hidden>Sources</a>
           <a role="tab" id="tab-acoustics" aria-controls="panel-acoustics">Acoustics</a>
           <a role="tab" id="tab-history" aria-controls="panel-history">History</a>
         </div>
@@ -184,8 +185,9 @@
                 </select></label>
               </div>
             </div>
-            <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people in this room"><g id="mapGround"></g><g id="mapPeople"></g></svg></div>
+            <div id="mapPlot"><svg id="map" role="group" aria-label="Map of the people and audio sources in this room"><g id="mapGround"></g><g id="mapSources"></g><g id="mapPeople"></g></svg></div>
             <p id="mapPerson"></p>
+            <p id="mapSource"></p>
             <p class="hint" id="mapOff"></p>
             <details id="heatBusiest" hidden>
               <summary>The busiest places</summary>
@@ -197,6 +199,43 @@
               <div id="replayPeople"></div>
             </details>
           </div>
+        </div>
+        <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
+          <p class="hint">Files played into this room from a place in it, for everyone to hear.</p>
+          <p class="warn" id="sourcesNote" role="status"></p>
+          <div class="table-wrap">
+            <table id="sources">
+              <thead><tr><th>Source</th><th>Status</th><th>Place (east, north, height)</th><th>Sound (shape, facing, range)</th><th>Volume</th><th>Loop</th><th></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <details id="addSource">
+            <summary>Add a source</summary>
+            <form id="sourceForm" class="event-filters">
+              <label>File <select id="sourceFile" required></select></label>
+              <label id="sourceUrlField" hidden>Address <input id="sourceUrl" type="url" maxlength="2000" placeholder="https://…" pattern="https?://.+"></label>
+              <label>Name <input id="sourceName" maxlength="200" required></label>
+              <div class="field-like">Place (east, north, height)
+                <span class="place" id="sourcePlace"><input type="number" step="any" required aria-label="East"><input type="number" step="any" required aria-label="North"><input type="number" step="any" required aria-label="Height"></span>
+              </div>
+              <label>Fill in the place of <select id="sourceAt"></select></label>
+              <label class="check"><input type="checkbox" id="sourceStereo"> Stereo, with the right side somewhere else</label>
+              <div class="field-like" id="sourceRightField" hidden>Right side
+                <span class="place" id="sourceRight"><input type="number" step="any" aria-label="Right side: east"><input type="number" step="any" aria-label="Right side: north"><input type="number" step="any" aria-label="Right side: height"></span>
+                <label>Toe-in (°) <input id="sourceToeIn" type="number" min="-90" max="90" step="any" value="0" title="Degrees each side turns towards the middle (negative: outwards); heard with a shape other than everywhere"></label>
+              </div>
+              <label>Shape <select id="sourceShape">
+                <option value="everywhere">everywhere: the same all round</option><option value="speaker">speaker: quieter and duller behind</option>
+                <option value="tight-speaker">tight-speaker: narrower, between the two</option>
+                <option value="horn">horn: a narrow beam</option></select></label>
+              <label id="sourceFacingField" hidden>Facing <input id="sourceFacing" type="number" min="0" max="360" step="any" value="0" title="A compass bearing: 0 north, 90 east, 180 south, 270 west"></label>
+              <label>Range (m) <input id="sourceRange" type="number" min="1" max="100000" step="any" placeholder="the room's" title="How far it carries: the room's distance curve, stretched. Empty: the room's."></label>
+              <label>Volume <input id="sourceVolume" class="gain" type="number" min="0" max="4" step="0.1" value="1" required></label>
+              <label class="check"><input type="checkbox" id="sourceLoop" checked> Loop</label>
+              <button type="submit">Add</button>
+            </form>
+            <p class="hint" id="sourceFolder"></p>
+          </details>
         </div>
         <div role="tabpanel" id="panel-acoustics" aria-labelledby="tab-acoustics" hidden>
           <p class="hint" id="acousticsNote"></p>

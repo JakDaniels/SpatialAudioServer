@@ -53,10 +53,16 @@ public sealed class GstRuntime(ILogger<GstRuntime> log)
                 // Each module initialiser registers its boxed types; they all end in the same gst_init.
                 GstSdp.Initialize();
                 GstWebRTC.Initialize();
+                Gst.App.GstApp.Initialize();
                 ExceptionTrap.UnhandledException += ex => log.LogError(ex, "Unhandled exception in a GStreamer callback");
                 StartReleaser();
 
                 var missing = RequiredElements.Where(e => ElementFactory.Find(e) is null).ToList();
+                SourcePlayer.Available = SourcePlayer.Elements.All(e => ElementFactory.Find(e) is not null);
+                if (!SourcePlayer.Available)
+                {
+                    log.LogWarning("Audio sources cannot be played: this GStreamer lacks one of {Elements}", string.Join(", ", SourcePlayer.Elements));
+                }
                 Engines.MixEngines.CheckElements(e => ElementFactory.Find(e) is not null);
                 Status = new GstStatus(true, true, GstSharp.NativeVersion.Description, missing, null);
                 log.LogInformation("{Version} loaded", Status.Version);

@@ -1,14 +1,15 @@
 // Copyright 2026 Simon Annetts/Jak Daniels
 // SPDX-License-Identifier: Apache-2.0
 
-// One room's page (#/rooms/<id>, …/map, …/acoustics, …/history). The head stays in view above the tabs: what the room is, and who
+// One room's page (#/rooms/<id>, …/map, …/sources, …/acoustics, …/history). The head stays in view above the tabs: what the room is, and who
 // is talking now, so a change of the acoustics can be watched without leaving that tab.
 
 import { $, copyText, dateTime, escapeHtml, flash, poll, report, request, setHtml, setTitle, short, whenStatus } from "./lib.js";
 import * as acoustics from "./acoustics.js";
 import * as map from "./map.js";
+import * as sources from "./sources.js";
 
-const TABS = ["participants", "map", "acoustics", "history"];
+const TABS = ["participants", "map", "sources", "acoustics", "history"];
 const TALKING_DB = -50;   // louder than this counts as talking: the server's own default (Media:VadThresholdDb)
 const TALKING_HOLD = 2000; // ms a talker stays shown after falling quiet, so that names do not flicker between words
 const TALKERS_SHOWN = 8;
@@ -52,6 +53,7 @@ function open(id) {
   $("inviteLink").hidden = true;
   $("roomGone").hidden = true;
   $("roomBody").hidden = false;
+  $("tab-sources").hidden = true; // until the room is known to be spatial
   const path = encodeURIComponent(id);
   $("graphView").href = `graph.html?room=${path}`;
   $("graphDot").href = `/api/admin/rooms/${path}/graph.dot`;
@@ -70,6 +72,7 @@ function showTab(tab) {
     $(`panel-${t}`).hidden = t !== tab;
   }
   if (tab === "map") { room.stopTab = map.show(room.id); drawMap(); }
+  else if (tab === "sources") { room.stopTab = sources.show(room.id); if (room.details) sources.draw(room.details); }
   else if (tab === "acoustics") room.stopTab = acoustics.show(room.id);
   else if (tab === "history") room.stopTab = poll(5000, loadHistory);
   else { room.stopTab = () => {}; renderParticipants(); }
@@ -90,6 +93,7 @@ async function refresh() {
     renderHead();
     renderParticipants();
     drawMap();
+    if (room.tab === "sources") sources.draw(details);
   } catch (e) {
     if (e.status === 404 && id === room.id) gone();
   } finally {
@@ -119,6 +123,7 @@ function renderHead() {
   const d = room.details, live = room.live;
   setTitle(d.name);
   $("roomName").textContent = d.name;
+  $("tab-sources").hidden = !d.spatial;
   $("roomMeta").textContent = d.id + (d.externalId ? ` · external id ${d.externalId}` : "");
   $("roomPeople").textContent = `${d.participantCount} of ${d.maxParticipants} people`;
   // What the room's media is running; a change made while people are in it waits until the room is empty.
@@ -140,7 +145,7 @@ const isTalking = p => !p.muted && performance.now() - (room.talked.get(p.id) ??
 
 function renderTalking() {
   const now = performance.now(), levels = new Map((room.live?.participants ?? []).map(p => [p.id, p.levelDb]));
-  for (const p of room.details.participants) if (!p.muted && levels.get(p.id) > TALKING_DB) room.talked.set(p.id, now);
+  for (const p of room.details.participants) if (!p.muted && (levels.get(p.id) ?? -Infinity) > TALKING_DB) room.talked.set(p.id, now);
   const talkers = room.details.participants
     .filter(isTalking)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -333,10 +338,10 @@ $("participants").onchange = event => {
 
 // Arrow keys move between the tabs, Home and End to the first and last.
 $("roomTabs").onkeydown = event => {
-  const at = TABS.indexOf(room.tab), last = TABS.length - 1;
+  const shown = TABS.filter(t => !$(`tab-${t}`).hidden), at = shown.indexOf(room.tab), last = shown.length - 1;
   const to = { ArrowRight: at === last ? 0 : at + 1, ArrowLeft: at === 0 ? last : at - 1, Home: 0, End: last }[event.key];
   if (to === undefined) return;
   event.preventDefault();
-  location.hash = $(`tab-${TABS[to]}`).getAttribute("href");
-  $(`tab-${TABS[to]}`).focus();
+  location.hash = $(`tab-${shown[to]}`).getAttribute("href");
+  $(`tab-${shown[to]}`).focus();
 };

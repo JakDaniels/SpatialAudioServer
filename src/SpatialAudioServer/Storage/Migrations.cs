@@ -168,6 +168,48 @@ internal static class Migrations
         ALTER TABLE sessions ADD COLUMN browser INTEGER NOT NULL DEFAULT 0;
         CREATE INDEX ix_sessions_browser ON sessions(joined_at) WHERE browser = 1;
         """,
+        // 15: audio sources played into rooms (#58). played_ms into the file at played_at; plays on since unless paused.
+        """
+        CREATE TABLE room_sources (
+            id         TEXT PRIMARY KEY,
+            room_id    TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            name       TEXT NOT NULL,
+            url        TEXT NOT NULL,
+            x          REAL NOT NULL,
+            y          REAL NOT NULL,
+            z          REAL NOT NULL,
+            volume     REAL NOT NULL,
+            loop       INTEGER NOT NULL,
+            playing    INTEGER NOT NULL,
+            owner      TEXT,
+            created_at TEXT NOT NULL,
+            played_ms  INTEGER NOT NULL,
+            played_at  TEXT NOT NULL
+        );
+        CREATE INDEX ix_room_sources_room ON room_sources(room_id);
+        """,
+        // 16: stereo audio sources: where the right channel is (null: mono).
+        """
+        ALTER TABLE room_sources ADD COLUMN right_x REAL;
+        ALTER TABLE room_sources ADD COLUMN right_y REAL;
+        ALTER TABLE room_sources ADD COLUMN right_z REAL;
+        """,
+        // 17: audio sources' direction, shape (its cone for custom) and range (null: east, everywhere, the room's).
+        """
+        ALTER TABLE room_sources ADD COLUMN dir_x REAL;
+        ALTER TABLE room_sources ADD COLUMN dir_y REAL;
+        ALTER TABLE room_sources ADD COLUMN dir_z REAL;
+        ALTER TABLE room_sources ADD COLUMN shape TEXT;
+        ALTER TABLE room_sources ADD COLUMN cone_inner REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer_gain REAL;
+        ALTER TABLE room_sources ADD COLUMN cone_outer_cutoff REAL;
+        ALTER TABLE room_sources ADD COLUMN range_m REAL;
+        """,
+        // 18: a stereo source's sides turned towards the middle (degrees).
+        """
+        ALTER TABLE room_sources ADD COLUMN toe_in REAL NOT NULL DEFAULT 0;
+        """,
     ];
 
     public static int LatestVersion => Steps.Length;

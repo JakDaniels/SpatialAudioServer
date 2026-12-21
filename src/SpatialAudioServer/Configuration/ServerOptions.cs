@@ -147,6 +147,9 @@ public sealed class MediaOptions
     /// <summary>Initialise GStreamer at start-up and refuse to start if required plugins are missing.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Files played into rooms.</summary>
+    public SourceOptions Sources { get; set; } = new();
+
     /// <summary>webrtcbin's RTP jitterbuffer latency (its default is 200 ms; LAN needs much less).</summary>
     public uint JitterBufferMs { get; set; } = 100;
 
@@ -283,4 +286,31 @@ public sealed class IceServerConfig
             System.Text.Encoding.UTF8.GetBytes(Secret), System.Text.Encoding.UTF8.GetBytes(username));
         return (username, Convert.ToBase64String(hash));
     }
+}
+
+/// <summary>Section "Media:Sources": audio files played into rooms that use the <c>acoustic</c> engine (#58).</summary>
+public sealed class SourceOptions
+{
+    /// <summary>False: none are played, and none can be added.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// The one folder whose files may be played (relative to the content root); empty: <c>media</c> in the database's
+    /// folder.
+    /// </summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>The mixer sets this many inputs aside in each <c>acoustic</c> room.</summary>
+    public int MaxPerRoom { get; set; } = 4;
+
+    public int MaxTotal { get; set; } = 16;
+
+    /// <summary>False: sources play only files from the media folder, not web streams (http, https).</summary>
+    public bool Streams { get; set; } = true;
+
+    /// <summary>
+    /// Host names or addresses that web streams may reach although they are private, local or link-local (e.g. a
+    /// streaming server on the LAN); all others must be on the internet.
+    /// </summary>
+    public string[] AllowedHosts { get; set; } = [];
 }

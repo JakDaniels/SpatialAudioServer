@@ -176,6 +176,65 @@ worked out in the browser from the same reply, for the same period and choice of
 point was until the next one; a walk is spread along its way. Five steps of one hue, each about four times as long as the
 one before. Sessions left open by a crash are closed as of the last recorded load, or an outage would count as time spent.
 
+**Audio sources** (#58, `Rooms/AudioSources.cs`, `Rooms/RoomManager.Sources.cs`, `Media/SourcePlayer.cs`, `Media/SourceStreams.cs`; steps 1 to 3: files, mono and stereo, web streams).
+Files played into a spatial room from a place, not participants: no mix, no NPC, not counted. `acoustic` engine only;
+other rooms accept them and say `notHeard`. `/api/rooms/{id}/sources`; use and limits in `docs/configuration.md` section 5.
+- **Own pipeline, own thread** per source, so a stalled or broken file goes silent and never holds voices up. Audio crosses
+  over GStreamer's `inter` elements to a mixer input, which gives silence when there is nothing. The `inter` sink's render
+  delay cancels itself out, so the lead (100 ms) comes from `ts-offset`; without it the first second had gaps.
+- **Loops are GStreamer segments:** the next round is asked for while half a second is still queued. No gap in WAV, FLAC,
+  Ogg Vorbis and Opus (`Loops_join_up` checks every sample); MP3 keeps about 11 ms, its encoder's padding.
+- **The mixer's inputs are fixed when it is made,** so twice `MaxPerRoom` are set aside after the participants'
+  numbers (all may be stereo). Spare inputs cost nothing measurable: 8 people with 33, 37 or 41 inputs, the same CPU.
+- **Stereo** is one stream as far as the room's pipeline and is taken apart there, so the sides cannot drift apart; each
+  side is then an input with its own place.
+- **Position in time is worked out from the clock**, not kept by a pipeline: `played_ms` at `played_at`. So a file carries on
+  after an empty room or a restart. Changes of place are stored every few seconds, not each time.
+- **The end can come before the beginning:** the player decodes ahead, so near a file's end GStreamer says the end is reached
+  before it says the file is ready. The player must not drop that message, or the loop stops (`A_loop_goes_round…`).
+- **Admin pages** (#59, `sources.js`, `map.js`): the Sources tab, and diamonds on the live map that can be moved by pointing.
+  Files are offered by name from the media folder, or a web address. Shape and range per row; the facing as a compass
+  bearing (level only: a vertical part is shown and lost if changed there), drawn as a short line on the map.
+- **Only names in one folder**, also after following links, with one answer for "not there" and "not allowed". The first
+  bytes must be one of the four formats, because GStreamer would also open playlists that lead to other addresses.
+- **Web streams are fetched by the server's own HTTP client, not GStreamer's** (`souphttpsrc`), and fed to `appsrc`: only
+  there can the address actually connected to be checked (`SocketsHttpHandler.ConnectCallback`), so a name that resolves
+  to a private address, or changes between two lookups, is refused. Redirects (at most 5) and playlists (.m3u/.pls,
+  at most 3 deep, first entry) are followed by hand, each checked again; http and https only; no proxy (it would be
+  the address connected to). Private, loopback, CGNAT, link-local, multicast and documentation ranges are refused
+  unless the host or address is in `Media:Sources:AllowedHosts`. HLS is refused (segments would need the same checks
+  for each). A stream is joined live (no clock, no length); paused, it is let go. It is tried again after a hang-up,
+  an error or 15 s of nothing: 2 s, doubling to a minute, back to 2 s after a connection that lasted 30 s; 4xx (but
+  408, 429) and not-audio fail for good. Logs and events show addresses without their query (keys). Clock drift between
+  a station and the server is not corrected: the reader waits when 256 KB are ahead, and a station that gives up on a
+  slow listener is reconnected.
+- **Music through the voice settings** (Opus, 64 kbit/s stereo, complexity 5): fine by ear, in the web client and in-world
+  (2026-12-20), also while walking about and while sources were moved.
+- **Not known yet:** the cost in a full room; whether the mixer's silence gate (−50 dBFS for 0.8 s) cuts quiet passages or
+  fade-outs (not heard yet: the music tried had none).
+- **Formats by platform** (from the packages' file lists, 2026-12-20; only Ubuntu tried): Ubuntu/Debian
+  `plugins-bad` and Fedora `plugins-bad-free` both have `inter` and an AAC decoder (`faad`; Fedora also `fdkaac`),
+  `plugins-good` has `mpg123`, `id3demux`, `flac`: all from the packages the .deb/.rpm already require. The Windows MSI
+  gathers `inter`, `mpg123`, `id3demux` but no AAC decoder (adding `libav` would bring ffmpeg's DLLs).
+- **Direction, range and gate (step 4, decided 2026-12-20; needs acousticmultimixer#12):**
+  - *Direction:* a cone (full level inside an inner angle, an outer level and a low-pass outside an outer angle), in 3D.
+    Set by **named shapes** (`everywhere`, the default; `speaker`, `tight-speaker`, `horn`), with the raw values for those who want
+    them. The API takes the facing as **a vector** in room axes (x east, y north, z up; decided 2026-12-21), so scripts
+    use `llRot2Fwd`; none means east. In-world a source faces the prim's local +X and turns with it, also with a fixed
+    place, unless a script gives a direction (owner word `aimed`). Both sides of a
+    stereo source face the same way unless `toeIn` turns them towards the middle about the vertical (decided
+    2026-12-21 over a second direction for the right side: one number covers angled loudspeakers, symmetric as they
+    nearly always are, and turns with the prim). Reflections and reverb get the input's level averaged over all directions, so a
+    speaker facing away is still heard through the room.
+  - *Range:* **one number**, metres to silence, which stretches the room's distance curve (its shape kept); volume
+    stays separate (louder at every distance). The mixer's three values (`reference-distance`, `rolloff`, `max-range`)
+    stay available underneath. Listeners beyond it cost nothing.
+    No separate range behind: the shape's lower level behind already makes the sound fade out sooner there (quieter is
+    heard like further away), and an outer level of 0 makes it silent behind.
+  - *Rooms:* a source is heard **only in its own room**, as voices are. Loud sounds reaching neighbouring parcels'
+    rooms is for later discussion (#60).
+  - *Silence gate:* **off by default for sources** (music needs its quiet passages; at most 4 per room, so the saving is small).
+
 **Connections** (#49, `Monitoring/Connections.cs`; admin page `#/connections`): which programs use the API. One that
 introduces itself is known by its own lasting id, and is lost after three missed minutes; any other by key, address and
 User-Agent, and never counted as lost. An older module's row (recognised by its `region:`/`parcel:` rooms) is taken over
@@ -206,6 +265,7 @@ Live state (pipelines, ICE state) is in memory. SQLite holds:
 - `join_tokens` – hashed token, participant, expiry, used.
 - `sessions` – participant join/leave history (room, participant, external id, times, disconnect reason).
 - `events` – audit/event log shown in admin UI.
+- `room_sources` – audio sources, deleted with their room.
 - Schema versioning via simple numbered migrations on startup.
 
 ## Admin web UI

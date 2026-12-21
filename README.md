@@ -20,6 +20,9 @@ Picture a virtual-world region with a few dozen people in it. With SpatialAudioS
 - **Places can sound like places.** A room can be set to sound like a small room, a hall, a cave or a cathedral, with
   echoes and reverb, or be left as open air. A region owner can change this from inside the world with a scripted
   object, or from the admin page.
+- **Places can have sounds of their own.** Rain, a fountain, birdsong, music or an internet radio station can play
+  from a spot in a room, in mono or stereo, for everyone there to hear as they walk about. Set them up from the admin
+  page, or from scripted objects in-world (a jukebox, a loudspeaker that moves with its object).
 - **Parcels can have their own voice.** People on a parcel with private voice hear only each other, as in Second
   Life.
 - **People on the web can join in.** Someone with just a browser can join a region's voice, and can even appear
@@ -156,6 +159,8 @@ running it on the internet rather than a home or office network ([docs/internet.
 > keep them, set `Storage:KeepEventsFor` to `00:00:00` before you upgrade ([docs/configuration.md](docs/configuration.md)).
 >
 > **From 0.8.x to 0.9.x: the same.** 0.9.0 changes the database too, and 0.8.x cannot open it after that.
+>
+> **From 0.9.x to 0.10.x: the same again.** 0.10.0 changes the database, and 0.9.x cannot open it after that.
 
 **From 0.9.1, the server records how people move in spatial rooms**, for the map in the admin pages, unless you set
 `Storage:RecordPaths` to `false`. [docs/configuration.md](docs/configuration.md#4-what-the-server-records-about-people) lists

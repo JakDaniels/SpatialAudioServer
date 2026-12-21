@@ -71,6 +71,10 @@ public static class AdminApi
             return Results.NoContent();
         });
 
+        // The files that audio sources can play, and the limits, for the Sources tab.
+        admin.MapGet("/source-files", (RoomManager rooms, AdminWork work, IOptions<JsonOptions> json, HttpContext http) =>
+            RunAsync(work.Monitoring, json, http, rooms.SourceChoices));
+
         admin.MapGet("/rooms/{roomId:guid}/sessions", (Guid roomId, RoomManager rooms, ActivityLog activity) =>
         {
             rooms.GetRoom(roomId); // 404 for an unknown room

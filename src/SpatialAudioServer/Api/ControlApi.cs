@@ -184,6 +184,26 @@ public static class ControlApi
         room.MapPost("/poses", (HttpContext http, PoseBatchCommand body, RoomManager rooms) =>
             rooms.UpdatePoses(ResolveRoom(http, rooms), body));
 
+        // Audio files played into the room from a place (#58).
+        var sources = room.MapGroup("/sources");
+        sources.MapGet("/", (HttpContext http, RoomManager rooms) => rooms.ListSources(ResolveRoom(http, rooms)));
+        sources.MapPost("/", (HttpContext http, AddSourceCommand body, RoomManager rooms) =>
+        {
+            var source = rooms.AddSource(ResolveRoom(http, rooms), body);
+            return Results.Created($"/api/rooms/{source.RoomId}/sources/{source.Id}", source);
+        });
+        sources.MapPost("/positions", (HttpContext http, MoveSourcesCommand body, RoomManager rooms) =>
+            rooms.MoveSources(ResolveRoom(http, rooms), body));
+        sources.MapGet("/{sourceId:guid}", (HttpContext http, Guid sourceId, RoomManager rooms) =>
+            rooms.GetSource(ResolveRoom(http, rooms), sourceId));
+        sources.MapPatch("/{sourceId:guid}", (HttpContext http, Guid sourceId, UpdateSourceCommand body, RoomManager rooms) =>
+            rooms.UpdateSource(ResolveRoom(http, rooms), sourceId, body));
+        sources.MapDelete("/{sourceId:guid}", (HttpContext http, Guid sourceId, RoomManager rooms) =>
+        {
+            rooms.RemoveSource(ResolveRoom(http, rooms), sourceId);
+            return Results.NoContent();
+        });
+
         MapParticipant(participants.MapGroup($"/{{{ParticipantId}:guid}}"));
         MapParticipant(participants.MapGroup($"/by-external/{{{ParticipantExternalId}}}"));
     }

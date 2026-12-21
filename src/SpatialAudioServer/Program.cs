@@ -62,6 +62,7 @@ try
     builder.Services.AddSingleton<ServerClock>();
     builder.Services.AddSingleton<Database>();
     builder.Services.AddSingleton<RoomStore>();
+    builder.Services.AddSingleton<SourceStore>();
     builder.Services.AddSingleton<ApiKeyStore>();
     builder.Services.AddSingleton<SettingsStore>();
     builder.Services.AddSingleton<JoinTokenStore>();

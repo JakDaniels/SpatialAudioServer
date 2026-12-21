@@ -13,7 +13,8 @@ namespace SpatialAudioServer.Media;
 /// while the room has participants. The pipeline starts with the first participant and stops once the room has been
 /// empty for <see cref="MediaOptions.IdleRoomTimeout"/>, so stored rooms nobody is in cost nothing.
 /// </summary>
-public sealed class GstRoomMedia(IOptions<MediaOptions> options, ILogger<GstRoomMedia> log) : IRoomMedia, IDisposable
+public sealed class GstRoomMedia(
+    IOptions<MediaOptions> options, IOptions<StorageOptions> storage, IHostEnvironment environment, ILogger<GstRoomMedia> log) : IRoomMedia, IDisposable
 {
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(15);
 
@@ -22,6 +23,8 @@ public sealed class GstRoomMedia(IOptions<MediaOptions> options, ILogger<GstRoom
     public event Action<Guid, Guid, ParticipantState>? ParticipantStateChanged;
 
     public event Action<Guid, Guid, string>? ParticipantData;
+
+    public event Action<Guid, Guid, int, AudioSourceStatus>? SourceFailed;
 
     public void RoomCreated(RoomSnapshot room) => _rooms.TryAdd(room.Id, new RoomEntry(room));
 
@@ -180,6 +183,42 @@ public sealed class GstRoomMedia(IOptions<MediaOptions> options, ILogger<GstRoom
         }
     }
 
+    public void SourcesChanged(Guid roomId, IReadOnlyList<AudioSourceSnapshot> sources, long revision)
+    {
+        if (!_rooms.TryGetValue(roomId, out var entry))
+        {
+            return;
+        }
+        lock (entry)
+        {
+            if (revision <= entry.SourcesRevision)
+            {
+                return; // overtaken by a later change
+            }
+            entry.SourcesRevision = revision;
+            entry.Sources = sources;
+            foreach (var gone in entry.SourceDurations.Keys.Except(sources.Select(s => s.Id)).ToList())
+            {
+                entry.SourceDurations.TryRemove(gone, out _);
+            }
+            entry.Pipeline?.SetSources(sources);
+        }
+    }
+
+    public IReadOnlyDictionary<Guid, AudioSourceState> SourceStates(Guid roomId)
+    {
+        if (!_rooms.TryGetValue(roomId, out var entry))
+        {
+            return new Dictionary<Guid, AudioSourceState>();
+        }
+        lock (entry)
+        {
+            return entry.Sources.ToDictionary(s => s.Id, s => new AudioSourceState(
+                entry.Pipeline?.SourceStatus(s.Id),
+                entry.SourceDurations.TryGetValue(s.Id, out var known) && known.Url == s.Url ? known.Duration : null));
+        }
+    }
+
     public void ViewerKeysGone(Guid roomId, IReadOnlyList<string> keys)
     {
         if (!_rooms.TryGetValue(roomId, out var entry))
@@ -199,9 +238,15 @@ public sealed class GstRoomMedia(IOptions<MediaOptions> options, ILogger<GstRoom
     private RoomPipeline Start(RoomEntry entry)
     {
         var room = entry.Room;
-        var pipeline = new RoomPipeline(room, options.Value, log, entry.Departures);
+        var pipeline = new RoomPipeline(room, options.Value, log, SourceFiles.Folder(options.Value.Sources, storage.Value, environment),
+            entry.SourceDurations, entry.Departures);
         pipeline.StateChanged += (pid, state) => ParticipantStateChanged?.Invoke(room.Id, pid, state);
+        pipeline.SourceFailed += (id, jump, status) => SourceFailed?.Invoke(room.Id, id, jump, status);
         pipeline.DataReceived += (pid, text) => ParticipantData?.Invoke(room.Id, pid, text);
+        if (entry.Sources.Count > 0)
+        {
+            pipeline.SetSources(entry.Sources);
+        }
         log.LogInformation("Room {RoomId}: media started", room.Id);
         return pipeline;
     }
@@ -274,5 +319,9 @@ public sealed class GstRoomMedia(IOptions<MediaOptions> options, ILogger<GstRoom
         /// <summary>Bumped by every add and every idle-stop schedule, so a stale idle timer does nothing.</summary>
         public int IdleGeneration { get; set; }
         public bool Deleted { get; set; }
+        public IReadOnlyList<AudioSourceSnapshot> Sources { get; set; } = [];
+        public long SourcesRevision { get; set; }
+        /// <summary>How long the sources' files are, as they are opened; kept while the media is stopped.</summary>
+        public ConcurrentDictionary<Guid, (string Url, TimeSpan Duration)> SourceDurations { get; } = new();
     }
 }

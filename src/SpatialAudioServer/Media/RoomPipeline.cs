@@ -30,10 +30,17 @@ internal sealed class RoomPipeline : IDisposable
     private readonly BusWatcher _bus;
     private readonly ViewerData _viewers;
     private readonly Timer? _inactivity;
+    private readonly string _sourceFolder;
+    private readonly ConcurrentDictionary<Guid, SourcePlayer> _sources = new(); // changed on the worker
+    private readonly ConcurrentDictionary<Guid, (string Url, TimeSpan Duration)> _durations;
     private int _disposed;
 
-    public RoomPipeline(RoomSnapshot room, MediaOptions options, ILogger log, ViewerDepartures? departures = null)
+    /// <param name="durations">Filled in as the sources' files are opened.</param>
+    public RoomPipeline(RoomSnapshot room, MediaOptions options, ILogger log, string sourceFolder,
+        ConcurrentDictionary<Guid, (string Url, TimeSpan Duration)> durations, ViewerDepartures? departures = null)
     {
+        _sourceFolder = sourceFolder;
+        _durations = durations;
         var roomId = room.Id;
         RoomId = roomId;
         EngineName = room.Engine;
@@ -108,6 +115,9 @@ internal sealed class RoomPipeline : IDisposable
     /// <summary>Raised on webrtcbin's thread when a participant's connection state changes.</summary>
     public event Action<Guid, ParticipantState>? StateChanged;
 
+    /// <summary>Raised on an audio source's own thread when it cannot be played: its id, its clock's jump, what is wrong.</summary>
+    public event Action<Guid, int, AudioSourceStatus>? SourceFailed;
+
     /// <summary>Raised on webrtcbin's SCTP thread for each text message on a participant's data channel.</summary>
     public event Action<Guid, string>? DataReceived;
 
@@ -172,6 +182,40 @@ internal sealed class RoomPipeline : IDisposable
 
     /// <summary>The room's acoustics changed.</summary>
     public void UpdateRoom(RoomSnapshot room) => _worker.Post(() => _engine.RoomUpdated(room));
+
+    /// <summary>The room's audio sources, all of them: starts, changes and stops their players and mixer inputs to match.</summary>
+    public void SetSources(IReadOnlyList<AudioSourceSnapshot> sources) => _worker.Post(() =>
+    {
+        if (_engine is not ISourceInputs inputs || !RoomManager.PlaysSources(Spatial, EngineName, _options.Sources))
+        {
+            return;
+        }
+        foreach (var id in _sources.Where(p =>
+            sources.FirstOrDefault(s => s.Id == p.Key) is not { } s || p.Value.Stereo != (s.RightPosition is not null)).Select(p => p.Key).ToList())
+        {
+            _sources.TryRemove(id, out var player);
+            player!.Dispose();
+            inputs.RemoveSource(id);
+        }
+        foreach (var source in sources)
+        {
+            if (_sources.TryGetValue(source.Id, out var player))
+            {
+                inputs.UpdateSource(source);
+                player.Update(source);
+            }
+            else if (_sources.Count < _options.Sources.MaxPerRoom) // more only if the limit was lowered since
+            {
+                var channel = SourcePlayer.NewChannel(source.Id);
+                inputs.AddSource(source, channel); // before the player, so that its input is there to take the audio
+                _sources[source.Id] = new SourcePlayer(source, channel, _sourceFolder, _options.Sources,
+                    (url, duration) => _durations[source.Id] = (url, duration),
+                    (jump, status) => SourceFailed?.Invoke(source.Id, jump, status), _log);
+            }
+        }
+    });
+
+    public AudioSourceStatus? SourceStatus(Guid sourceId) => _sources.TryGetValue(sourceId, out var player) ? player.State : null;
 
     /// <summary>The acoustic values in effect, when the room's engine is the acoustic one; else null.</summary>
     public Task<System.Text.Json.Nodes.JsonObject?> AcousticValuesAsync() =>
@@ -267,6 +311,10 @@ internal sealed class RoomPipeline : IDisposable
                     _engine.ParticipantRemoved(p.Id);
                 }
                 _participants.Clear();
+                foreach (var player in _sources.Values)
+                {
+                    player.Dispose();
+                }
                 _engine.Dispose();
                 _pipeline.SetState(State.Null);
                 return true;
@@ -275,6 +323,11 @@ internal sealed class RoomPipeline : IDisposable
         catch (Exception ex)
         {
             _log.LogError(ex, "Room {RoomId}: teardown failed", RoomId);
+        }
+        foreach (var player in _sources.Values)
+        {
+            player.Dispose();
+            player.Join(TimeSpan.FromSeconds(2));
         }
         _inactivity?.Dispose();
         _viewers.Dispose();
